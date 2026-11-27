@@ -79,8 +79,14 @@
   }
   .hud .g{font-size:13px;color:#cfe0ff;letter-spacing:.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .hud .t{font-size:12px;color:#93a4bd;margin-top:3px;display:flex;justify-content:space-between;gap:10px}
-  .bar{height:3px;background:#ffffff26;border-radius:2px;margin-top:8px;overflow:hidden}
+  .barwrap{position:relative;margin-top:4px;padding:12px 0 8px;touch-action:none;pointer-events:auto}
+  .bar{position:relative;height:3px;background:#ffffff26;border-radius:2px}
   .bar i{display:block;height:100%;width:0;background:var(--accent);border-radius:2px;transition:width .2s}
+  .bar b{position:absolute;top:50%;left:0;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:#fff;box-shadow:0 1px 5px #000b;opacity:0;transition:opacity .15s;pointer-events:none}
+  .barwrap.on .bar b{opacity:1}
+  .bartip{position:absolute;left:0;bottom:calc(100% - 4px);transform:translateX(-50%);background:#000000d9;border:1px solid #ffffff26;color:#fff;font-size:11px;padding:3px 8px;border-radius:7px;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .12s}
+  .barwrap.on .bartip{opacity:1}
+  .ver{text-align:center;color:#5d6b80;font-size:11px;margin:16px 0 2px;line-height:1.5}
   .ctl{
     position:absolute;left:0;right:0;bottom:0;padding:10px 12px calc(12px + var(--safe-b));
     background:linear-gradient(#0000,#000c 40%,#000e);
@@ -96,6 +102,7 @@
   .ctl button.next{background:var(--accent2);color:#04210f;font-weight:700;font-size:15px}
   .dimmed .hud,.dimmed .ctl{opacity:0;pointer-events:none}
   .sealed .hud,.sealed .ctl{opacity:0;pointer-events:none}
+  .dimmed .barwrap,.sealed .barwrap{pointer-events:none}
   #stage img{will-change:transform}
   /* 视频进度条 + 倍速 */
   .vidbar{display:flex;align-items:center;gap:6px;transition:opacity .25s}
@@ -175,14 +182,15 @@
       <div class="kline">
         <span style="font-size:14px">图片停留</span>
         <div class="stepper">
-          <button id="sMinus" aria-label="减少">−</button>
+          <button id="sMinus" aria-label="减少 0.5 秒">−</button>
           <span class="val" id="sVal">5</span>
-          <button id="sPlus" aria-label="增加">+</button>
+          <button id="sPlus" aria-label="增加 0.5 秒">+</button>
         </div>
-        <span style="font-size:14px">秒</span>
+        <span style="font-size:14px">秒<em style="font-style:normal;color:#5d6b80;font-size:12px">（0.5 秒一档，长按连调）</em></span>
       </div>
-      <button id="saveBtn" class="btn block" style="margin-top:10px;background:transparent;border:1px dashed #3a465c;color:#9fb4d4">存到浏览器（最多 3 个素材库）</button>
+      <button id="saveBtn" class="btn block" style="margin-top:10px;background:transparent;border:1px dashed #3a465c;color:#9fb4d4">存到浏览器</button>
       <button id="addBtn" class="btn block" hidden style="margin-top:8px;background:transparent;border:1px dashed #4a6b4a;color:#a8d4a8">添加素材到当前素材库</button>
+      <button id="newBtn" class="btn block" hidden style="margin-top:8px;background:transparent;border:1px dashed #3a5a8a;color:#9fc0ea">新建素材库</button>
       <p class="hint" id="saveHint" hidden style="margin:8px 0 0"></p>
       <p class="hint" id="memWarn" hidden style="margin:8px 0 0;color:#e6c07a"></p>
       <button id="startBtn" class="btn green block" style="margin-top:14px">开始播放这一批</button>
@@ -211,6 +219,8 @@
     <p class="hint" id="codecText"></p>
   </div>
 
+  <div class="ver" id="ver"></div>
+
   <p class="hint" style="text-align:center;margin:18px 0 0">队列记在浏览器本地，关掉再打开会接着上一轮继续。</p>
 </div>
 
@@ -225,7 +235,10 @@
   <div class="hud" id="hud">
     <div class="g" id="hudGroup">第 1/3 组 · 组名</div>
     <div class="t"><span id="hudItem">1/10</span><span id="hudRound">第 1 轮</span></div>
-    <div class="bar"><i id="hudBar"></i></div>
+    <div class="barwrap" id="barWrap">
+      <div class="bar" id="bar" role="slider" aria-label="整批进度，可拖动跳转"><i id="hudBar"></i><b id="knob"></b></div>
+      <div class="bartip" id="barTip" hidden></div>
+    </div>
   </div>
 
   <div class="ctl" id="ctl">
@@ -450,6 +463,22 @@ function clampK(k, groupCount) {
   return v;
 }
 
+/* 图片停留秒数：0.5 秒一档，1–20 秒（档位比原来细一倍，选项更多） */
+var SEC_MIN = 1, SEC_MAX = 20, SEC_STEP = 0.5;
+function clampSec(v) {
+  var n = Number(v);
+  if (!isFinite(n)) n = 5;
+  n = Math.round(n / SEC_STEP) * SEC_STEP;
+  if (n < SEC_MIN) n = SEC_MIN;
+  if (n > SEC_MAX) n = SEC_MAX;
+  return Math.round(n * 10) / 10;
+}
+/* 1 → "1"，1.5 → "1.5"，避免显示成 "1.0" */
+function fmtSec(v) {
+  var s = clampSec(v);
+  return s % 1 === 0 ? String(s) : s.toFixed(1);
+}
+
 function fileUrlFor(file) { return file ? URL.createObjectURL(file) : ""; }
 
 /* 「存到浏览器」用的清单：只放可序列化的字段，blob 另外按 key 存；pfx 是库位前缀 */
@@ -516,10 +545,13 @@ function fmtBytes(n) {
   return (n >= 100 ? n.toFixed(0) : n.toFixed(1)) + " " + u[i];
 }
 
-/* 素材库位：最多 3 个库，互不覆盖 */
-var MAX_SLOTS = 3;
-var SLOT_IDS = ["s1", "s2", "s3"];
+/* 素材库位：最多 5 个库，互不覆盖 */
+var MAX_SLOTS = 5;
+var SLOT_IDS = ["s1", "s2", "s3", "s4", "s5"];
 function slotFileKey(slot, rel) { return String(slot) + "/" + String(rel); }
+
+/* 页面上显示的版本号：每次发版改这里（改完记得把 sw.js 的 VERSION 也加 1） */
+var APP_VERSION = "2026-11-28";
 
 /* 秒数 → 0:00 / 1:02:03 */
 function fmtTime(s) {
@@ -535,8 +567,9 @@ var RGLogic = {
   extOf: extOf, kindOf: kindOf, naturalKey: naturalKey, cmpNatural: cmpNatural,
   splitRel: splitRel, buildGroups: buildGroups, shuffle: shuffle,
   queueKey: queueKey, emptyQueue: emptyQueue, syncQueue: syncQueue, drawBatch: drawBatch,
-  clampK: clampK, buildMeta: buildMeta, groupsFromMeta: groupsFromMeta, metaTotals: metaTotals, fmtBytes: fmtBytes,
-  MAX_SLOTS: MAX_SLOTS, SLOT_IDS: SLOT_IDS, slotFileKey: slotFileKey, fmtTime: fmtTime
+  clampK: clampK, clampSec: clampSec, fmtSec: fmtSec, SEC_MIN: SEC_MIN, SEC_MAX: SEC_MAX, SEC_STEP: SEC_STEP, buildMeta: buildMeta, groupsFromMeta: groupsFromMeta, metaTotals: metaTotals, fmtBytes: fmtBytes,
+  MAX_SLOTS: MAX_SLOTS, SLOT_IDS: SLOT_IDS, slotFileKey: slotFileKey, fmtTime: fmtTime,
+  APP_VERSION: APP_VERSION
 };
 
 if (typeof module !== "undefined" && module.exports) module.exports = RGLogic;
@@ -567,7 +600,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = RGLogic;
     currentUrl: "",
     wakeLock: null,
     hudTimer: null,
-    slotMetas: {},   /* 3 个素材库位的清单，key 是库位号 */
+    slotMetas: {},   /* 各素材库位的清单，key 是库位号 */
     slotId: null,    /* 当前主界面展示的是哪一格库位（手选文件夹时为 null） */
     fromSlot: false, /* 现在显示的清单是不是刚从库位里读出来的（决定摘要提示与按钮文案） */
     saving: false,
@@ -578,7 +611,8 @@ if (typeof module !== "undefined" && module.exports) module.exports = RGLogic;
     uiHidden: false,     /* 沉浸模式：藏掉 HUD 和控制条 */
     rate: 1,             /* 视频倍速，记在 localStorage 里 */
     video: null,         /* 当前 video 元素，进度条和倍速都对着它 */
-    seeking: false       /* 手指正按着进度条拖 */
+    seeking: false,      /* 手指正按着进度条拖 */
+    scrub: null          /* 手指正按着整批进度条拖（{x, idx}） */
   };
 
   var els = {
@@ -586,13 +620,14 @@ if (typeof module !== "undefined" && module.exports) module.exports = RGLogic;
     pickBtn: $("pickBtn"), demoBtn: $("demoBtn"), summary: $("summary"), sGroups: $("sGroups"), sItems: $("sItems"),
     kVal: $("kVal"), sVal: $("sVal"), kMinus: $("kMinus"), kPlus: $("kPlus"),
     sMinus: $("sMinus"), sPlus: $("sPlus"), startBtn: $("startBtn"), queueHint: $("queueHint"),
-    saveBtn: $("saveBtn"), saveHint: $("saveHint"), memWarn: $("memWarn"), addBtn: $("addBtn"),
+    saveBtn: $("saveBtn"), saveHint: $("saveHint"), memWarn: $("memWarn"), addBtn: $("addBtn"), newBtn: $("newBtn"),
     libCard: $("libCard"), libCount: $("libCount"), libList: $("libList"), libHint: $("libHint"),
     groupCard: $("groupCard"), groupList: $("groupList"), listToggle: $("listToggle"),
     codecCard: $("codecCard"), codecText: $("codecText"),
     stage: $("stage"), audioWrap: $("audioWrap"), audioName: $("audioName"),
     loading: $("loading"), loadText: $("loadText"),
     hud: $("hud"), hudGroup: $("hudGroup"), hudItem: $("hudItem"), hudRound: $("hudRound"), hudBar: $("hudBar"),
+    barWrap: $("barWrap"), bar: $("bar"), barTip: $("barTip"), knob: $("knob"), ver: $("ver"),
     ctl: $("ctl"), prevBtn: $("prevBtn"), playBtn: $("playBtn"), nextBtn: $("nextBtn"), rateBtn: $("rateBtn"),
     vidBar: $("vidBar"), seek: $("seek"), tNow: $("tNow"), tAll: $("tAll"), back10: $("back10"), fwd10: $("fwd10"),
     batchBtn: $("batchBtn"), homeBtn: $("homeBtn"), fsBtn: $("fsBtn"), uiBtn: $("uiBtn"),
@@ -629,7 +664,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = RGLogic;
   }
   function overlayHide() { els.overlay.hidden = true; }
 
-  /* ---------- 浏览器存储：最多 3 个素材库位（IndexedDB；打不开退化成内存，只本次有效） ---------- */
+  /* ---------- 浏览器存储：最多 5 个素材库位（IndexedDB；打不开退化成内存，只本次有效） ---------- */
   var Store = (function () {
     var DB_NAME = "rgStore", DB_VER = 1, S_FILE = "files", S_META = "meta", LEGACY = "current";
     var mode = "mem", db = null;
@@ -811,7 +846,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = RGLogic;
 
   /* 存素材：replace = 用这次选的替换同名/新库位；append = 把这次选的搬进当前打开的库 */
   function saveCurrent(mode) {
-    mode = (mode === "append") ? "append" : "replace";
+    mode = (mode === "append" || mode === "new") ? mode : "replace";
     if (!state.groups.length) { toast("先选素材文件夹"); return; }
     if (state.saving) return;
 
@@ -820,15 +855,22 @@ if (typeof module !== "undefined" && module.exports) module.exports = RGLogic;
       slotId = state.slotId;
       if (!slotId || !state.slotMetas[slotId]) { toast("先点库位名字进到一个素材库，再点「添加素材」"); return; }
       old = state.slotMetas[slotId];
+    } else if (mode === "new") {
+      slotId = firstEmptySlot();
+      if (!slotId) { toast(L.MAX_SLOTS + " 个素材库位都满了：先在下面删掉一个再新建", 5200); return; }
+      old = null;                                   /* 新建：不碰任何已有库 */
     } else {
       slotId = replaceTarget().slotId;
-      if (!slotId) { toast("3 个素材库位都满了：先在下面删掉一个再存", 5200); return; }
+      if (!slotId) { toast(L.MAX_SLOTS + " 个素材库位都满了：先在下面删掉一个再存", 5200); return; }
       old = state.slotMetas[slotId] || null;
     }
 
     var pfx = slotId + "/";
     var oldPfx = old ? slotPrefix(old, slotId) : "";
-    var libRoot = (mode === "append" && old) ? (old.rootName || state.rootName) : state.rootName;
+    var libRoot = (mode === "append" && old) ? (old.rootName || state.rootName)
+      : (mode === "new") ? newLibraryName()
+        : state.rootName;
+    var verb = mode === "append" ? "添加进" : mode === "new" ? "新建" : "存入";
 
     /* 添加模式：把「这次选的」重新落到「库根/组名/组内相对路径」下，相当于把文件夹搬进库 */
     var newGroups = state.groups.map(function (g) {
@@ -896,10 +938,10 @@ if (typeof module !== "undefined" && module.exports) module.exports = RGLogic;
     }
 
     state.saving = true;
-    els.saveBtn.disabled = true; els.addBtn.disabled = true;
+    els.saveBtn.disabled = true; els.addBtn.disabled = true; els.newBtn.disabled = true;
     els.saveHint.hidden = false;
     els.saveHint.textContent = todo.length
-      ? (mode === "append" ? "添加进" : "存入") + "库位 " + (L.SLOT_IDS.indexOf(slotId) + 1) + "：" +
+      ? (mode === "append" ? "添加进" : verb) + "库位 " + (L.SLOT_IDS.indexOf(slotId) + 1) + "：" +
         (mode === "append" ? "新增 " + todo.length + " 个文件（已有的 " + reuse + " 个跳过）" : todo.length + " 个文件") +
         "，约 " + L.fmtBytes(totalBytes) + "…"
       : "文件都已在库里，正在更新清单…";
@@ -922,7 +964,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = RGLogic;
         return Store.writeSlot(slotId, meta);
       }).then(function () {
         state.saving = false;
-        els.saveBtn.disabled = false; els.addBtn.disabled = false;
+        els.saveBtn.disabled = false; els.addBtn.disabled = false; els.newBtn.disabled = false;
         state.slotMetas[slotId] = meta;
         state.slotId = slotId;
         state.fromSlot = true;
@@ -941,9 +983,9 @@ if (typeof module !== "undefined" && module.exports) module.exports = RGLogic;
         var extra = (mode === "append")
           ? "（本次新增 " + todo.length + " 项，原有 " + Math.max(0, reuse) + " 项没重传）"
           : (reuse > 0 ? "（" + reuse + " 项已在库里，没重传）" : "");
-        els.saveHint.textContent = "已" + (mode === "append" ? "添加进" : "存入") + "库位 " +
+        els.saveHint.textContent = "已" + verb + "库位 " +
           (L.SLOT_IDS.indexOf(slotId) + 1) + "：" + t.groups + " 组 / " + t.items + " 项 / " + L.fmtBytes(t.bytes) + extra + "。";
-        toast(mode === "append" ? "已添加：" + t.groups + " 组" : "已存好：" + L.fmtBytes(t.bytes));
+        toast(mode === "append" ? "已添加：" + t.groups + " 组" : mode === "new" ? "已新建：" + t.groups + " 组" : "已存好：" + L.fmtBytes(t.bytes));
       }, fail);
     }
 
@@ -952,6 +994,8 @@ if (typeof module !== "undefined" && module.exports) module.exports = RGLogic;
       failed = e;
       state.saving = false;
       els.saveBtn.disabled = false;
+      els.addBtn.disabled = false;
+      els.newBtn.disabled = false;
       var name = (e && e.name) || "";
       var msg = (name === "QuotaExceededError" || /quota/i.test(String((e && e.message) || "")))
         ? "浏览器空间不够：已存 " + L.fmtBytes(savedBytes) + " / 共 " + L.fmtBytes(totalBytes) + "。删掉一个旧素材库再试。"
@@ -1047,6 +1091,28 @@ if (typeof module !== "undefined" && module.exports) module.exports = RGLogic;
     });
   }
 
+  /* 第一个空库位（没有就 null） */
+  function firstEmptySlot() {
+    for (var i = 0; i < L.SLOT_IDS.length; i++) {
+      if (!state.slotMetas[L.SLOT_IDS[i]]) return L.SLOT_IDS[i];
+    }
+    return null;
+  }
+
+  /* 新建时用的库名：和已有库重名就自动加（2）（3）…，两个库互不干扰 */
+  function newLibraryName() {
+    var base = state.rootName || "素材库";
+    var used = {};
+    L.SLOT_IDS.forEach(function (id) {
+      var m = state.slotMetas[id];
+      if (m) used[m.rootName] = true;
+    });
+    if (!used[base]) return base;
+    var i = 2;
+    while (used[base + "（" + i + "）"]) i++;
+    return base + "（" + i + "）";
+  }
+
   /* 覆盖存到哪一格：同名库位 > 空位（当作新建） > 当前打开的库（满了才顶掉它） */
   function replaceTarget() {
     var same = null, empty = null;
@@ -1065,7 +1131,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = RGLogic;
   function refreshSaveButtons() {
     var m = state.slotId ? state.slotMetas[state.slotId] : null;
     var t = replaceTarget();
-    var base = "存到浏览器（最多 3 个素材库）";
+    var base = "存到浏览器（最多 " + L.MAX_SLOTS + " 个素材库）";
     if (t.kind === "same") {
       els.saveBtn.textContent = "覆盖「" + (state.slotMetas[t.slotId].rootName || "同名素材库") + "」";
     } else if (t.kind === "empty") {
@@ -1082,10 +1148,18 @@ if (typeof module !== "undefined" && module.exports) module.exports = RGLogic;
       els.addBtn.hidden = true;
       els.addBtn.textContent = "添加素材到当前素材库";
     }
+    /* 还有空位就能「新建」：不覆盖任何库，重名自动改叫「名字（2）」 */
+    if (state.groups.length && firstEmptySlot()) {
+      els.newBtn.hidden = false;
+      els.newBtn.textContent = "新建素材库「" + newLibraryName() + "」";
+    } else {
+      els.newBtn.hidden = true;
+    }
   }
 
   els.saveBtn.onclick = function () { saveCurrent("replace"); };
   els.addBtn.onclick = function () { saveCurrent("append"); };
+  els.newBtn.onclick = function () { saveCurrent("new"); };
   refreshLibrary();
 
   /* ---------- 选文件夹 ---------- */
@@ -1121,6 +1195,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = RGLogic;
     els.saveHint.hidden = true;
     els.saveBtn.disabled = false;
     els.addBtn.disabled = false;
+    els.newBtn.disabled = false;
     refreshSaveButtons();
     renderLibrary();          /* 已存的库一直摆在首页，随时能换回去 */
     checkCodecs();
@@ -1178,7 +1253,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = RGLogic;
     els.sGroups.textContent = String(state.groups.length);
     els.sItems.textContent = String(res.total);
     els.kVal.textContent = String(state.k);
-    els.sVal.textContent = String(state.imageSeconds);
+    els.sVal.textContent = L.fmtSec(state.imageSeconds);
 
     var key = L.queueKey(state.rootName);
     var names = state.groups.map(function (g) { return g.name; });
@@ -1253,14 +1328,30 @@ if (typeof module !== "undefined" && module.exports) module.exports = RGLogic;
     state.k = L.clampK(state.k + 1, state.groups.length);
     els.kVal.textContent = String(state.k);
   };
-  els.sMinus.onclick = function () {
-    state.imageSeconds = Math.max(1, state.imageSeconds - 1);
-    els.sVal.textContent = String(state.imageSeconds);
-  };
-  els.sPlus.onclick = function () {
-    state.imageSeconds = Math.min(60, state.imageSeconds + 1);
-    els.sVal.textContent = String(state.imageSeconds);
-  };
+  function stepSeconds(delta) {
+    state.imageSeconds = L.clampSec(state.imageSeconds + delta);
+    els.sVal.textContent = L.fmtSec(state.imageSeconds);
+  }
+  /* 按住不放就连着走（0.5 秒一档，档位多，长按省事） */
+  function holdRepeat(btn, fn) {
+    var timer = null, held = false;
+    function stop() { if (timer) { clearTimeout(timer); timer = null; } btn._held = held; }
+    btn.addEventListener("pointerdown", function () {
+      held = false;
+      timer = setTimeout(function () {
+        held = true;
+        var tick = function () { fn(); timer = setTimeout(tick, 110); };
+        tick();
+      }, 430);
+    });
+    ["pointerup", "pointercancel", "pointerleave"].forEach(function (e) { btn.addEventListener(e, stop); });
+    btn.onclick = function () {
+      if (btn._held) { btn._held = false; return; }
+      fn();
+    };
+  }
+  holdRepeat(els.sMinus, function () { stepSeconds(-L.SEC_STEP); });
+  holdRepeat(els.sPlus, function () { stepSeconds(L.SEC_STEP); });
 
   /* ---------- 抽批 & 播放 ---------- */
   function drawAndPlay() {
@@ -1298,6 +1389,70 @@ if (typeof module !== "undefined" && module.exports) module.exports = RGLogic;
     els.hudItem.textContent = (state.idx + 1) + "/" + state.flat.length;
     els.hudRound.textContent = "第 " + (state.round + 1) + " 轮";
     els.hudBar.style.width = ((state.idx + 1) / state.flat.length * 100) + "%";
+    els.knob.style.left = ((state.idx + 1) / state.flat.length * 100) + "%";
+  }
+
+  /* ---------- 整批进度条：拖动跳转到某一项 ---------- */
+  function barRatio(clientX) {
+    var r = els.bar && els.bar.getBoundingClientRect ? els.bar.getBoundingClientRect() : null;
+    var left = r ? r.left : 0;
+    var w = r && r.width ? r.width : (els.stage.clientWidth || 320);
+    if (!w) w = 320;
+    var t = (clientX - left) / w;
+    return t < 0 ? 0 : t > 1 ? 1 : t;
+  }
+
+  function barIndexOf(clientX) {
+    var n = state.flat.length;
+    if (!n) return 0;
+    var i = Math.round(barRatio(clientX) * (n - 1));
+    return i < 0 ? 0 : i >= n ? n - 1 : i;
+  }
+
+  function barPreview(i) {
+    var n = state.flat.length;
+    var it = state.flat[i];
+    if (!it) return;
+    var pct = (i + 1) / n * 100;
+    els.hudBar.style.width = pct + "%";
+    els.knob.style.left = pct + "%";
+    els.barTip.style.left = pct + "%";
+    els.barTip.textContent = "第 " + (it.groupIndex + 1) + "/" + state.batch.length + " 组 · " + (i + 1) + "/" + n +
+      (it.name ? " · " + it.name : "");
+  }
+
+  function barBegin(clientX) {
+    if (!state.flat.length) return;
+    if (state.uiHidden || els.player.classList.contains("dimmed")) return;
+    state.scrub = { x: clientX, idx: barIndexOf(clientX) };
+    els.barWrap.className = "barwrap on";
+    els.barTip.hidden = false;
+    barPreview(state.scrub.idx);
+  }
+
+  function barMove(clientX) {
+    if (!state.scrub) return;
+    var i = barIndexOf(clientX);
+    if (i !== state.scrub.idx) {
+      state.scrub.idx = i;
+      state.scrub.x = clientX;
+    }
+    barPreview(i);
+  }
+
+  function barEnd() {
+    if (!state.scrub) return;
+    var target = state.scrub.idx;
+    state.scrub = null;
+    els.barTip.hidden = true;
+    els.barWrap.className = "barwrap";
+    if (state.flat.length && target !== state.idx && target >= 0) {
+      state.slideDir = target > state.idx ? 1 : -1;
+      state.paused = false;
+      startIndex(target);
+      return;
+    }
+    updateHud();
   }
 
   /* 把一张图从舞台上撤掉，并释放它的 blob URL */
@@ -1388,6 +1543,31 @@ if (typeof module !== "undefined" && module.exports) module.exports = RGLogic;
   els.rateBtn.onclick = function () { cycleRate(1); };
   els.back10.onclick = function () { seekBy(-10); };
   els.fwd10.onclick = function () { seekBy(10); };
+
+  /* 整批进度条：按住拖动预览，松手跳到那一项 */
+  els.barWrap.addEventListener("touchstart", function (ev) {
+    var t = ev.touches && ev.touches[0];
+    if (!t) return;
+    if (ev.cancelable) ev.preventDefault();
+    barBegin(t.clientX);
+  }, { passive: false });
+  els.barWrap.addEventListener("touchmove", function (ev) {
+    if (!state.scrub) return;
+    var t = ev.touches && ev.touches[0];
+    if (!t) return;
+    if (ev.cancelable) ev.preventDefault();
+    barMove(t.clientX);
+  }, { passive: false });
+  els.barWrap.addEventListener("touchend", function (ev) {
+    if (!state.scrub) return;
+    if (ev.cancelable) ev.preventDefault();
+    barEnd();
+  }, { passive: false });
+  els.barWrap.addEventListener("touchcancel", function () { barEnd(); });
+  /* 桌面上用鼠标也能拖（方便调试） */
+  els.barWrap.addEventListener("mousedown", function (ev) { barBegin(ev.clientX); });
+  document.addEventListener("mousemove", function (ev) { if (state.scrub) barMove(ev.clientX); });
+  document.addEventListener("mouseup", function () { if (state.scrub) barEnd(); });
 
   function detachMedia(keepImage) {
     var medias = els.stage.querySelectorAll("video,audio");
@@ -1714,6 +1894,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = RGLogic;
 
   function backHome() {
     clearStage();
+    if (state.scrub) { state.scrub = null; els.barTip.hidden = true; els.barWrap.className = "barwrap"; }
     exitFullscreen();
     setUiHidden(false);
     els.player.classList.remove("dimmed");
@@ -2048,6 +2229,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = RGLogic;
   var savedRate = loadLS("rgRate");
   if (typeof savedRate === "number" && RATES.indexOf(savedRate) >= 0) state.rate = savedRate;
   els.rateBtn.textContent = state.rate + "×";
+  if (els.ver) els.ver.textContent = "版本 " + L.APP_VERSION + " · 最多 " + L.MAX_SLOTS + " 个素材库";
 
   var origDraw = drawAndPlay;
   drawAndPlay = function () { keepAwake(); origDraw(); };

@@ -1,6 +1,6 @@
-/* Service Worker：只缓存“页面本身”，不碰素材（素材在 IndexedDB，由页面自己管）。
-   改了页面内容后，把下面的 VERSION 加 1，用户下次打开就会拿到新版。 */
-var VERSION = "v1";
+﻿/* Service Worker锛氬彧缂撳瓨鈥滈〉闈㈡湰韬€濓紝涓嶇绱犳潗锛堢礌鏉愬湪 IndexedDB锛岀敱椤甸潰鑷繁绠★級銆?   椤甸潰鏇存柊绛栫暐锛氭墦寮€椤甸潰鏃朵紭鍏堣蛋缃戠粶锛堟嬁鍒版渶鏂扮増锛夛紝鏂綉鏃跺洖閫€鍒扮紦瀛橈紱
+   鍥炬爣绛夐潤鎬佽祫婧愯蛋缂撳瓨浼樺厛銆傛敼浜嗛〉闈㈠唴瀹瑰悗锛屾妸涓嬮潰鐨?VERSION 鍔?1銆?*/
+var VERSION = "v5";
 var CACHE = "rgp-" + VERSION;
 var ASSETS = [
   "./",
@@ -38,6 +38,20 @@ self.addEventListener("fetch", function (ev) {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.indexOf("/api/") >= 0) return;
 
+  /* 鎵撳紑椤甸潰锛氱綉缁滀紭鍏堬紙鎷垮埌鏈€鏂扮増灏辨洿鏂扮紦瀛橈級锛屾柇缃戞椂鍥為€€缂撳瓨 */
+  if (req.mode === "navigate") {
+    ev.respondWith(
+      fetch(req).then(function (res) {
+        if (res && res.status === 200) {
+          var copy = res.clone();
+          caches.open(CACHE).then(function (c) { c.put("./index.html", copy); });
+        }
+        return res;
+      }).catch(function () { return caches.match("./index.html"); })
+    );
+    return;
+  }
+
   ev.respondWith(
     caches.match(req, { ignoreSearch: true }).then(function (hit) {
       if (hit) return hit;
@@ -48,7 +62,7 @@ self.addEventListener("fetch", function (ev) {
         }
         return res;
       }).catch(function () {
-        /* 断网时：页面请求一律回到首页，其它资源失败就失败 */
+        /* 鏂綉鏃讹細椤甸潰璇锋眰涓€寰嬪洖鍒伴椤碉紝鍏跺畠璧勬簮澶辫触灏卞け璐?*/
         if (req.mode === "navigate") return caches.match("./index.html");
         return new Response("", { status: 504, statusText: "offline" });
       });
