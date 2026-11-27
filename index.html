@@ -1,0 +1,2077 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0d12">
+<meta name="mobile-web-app-capable" content="yes">
+<title>按组随机播放</title>
+<style>
+  :root{
+    --bg:#0b0d12; --panel:#151922; --panel2:#1d2330; --line:#2a3242;
+    --fg:#eef2f8; --dim:#9aa7bb; --accent:#4c8dff; --accent2:#22c55e; --warn:#f59e0b; --danger:#ef4444;
+    --safe-b: env(safe-area-inset-bottom, 0px);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;height:100%}
+  body{
+    background:var(--bg);color:var(--fg);
+    font-family:system-ui,-apple-system,"Noto Sans SC","Microsoft YaHei",sans-serif;
+    overflow:hidden;
+  }
+  .screen{position:fixed;inset:0;display:flex;flex-direction:column}
+  #home{overflow-y:auto;padding:calc(18px + env(safe-area-inset-top,0px)) 16px calc(24px + var(--safe-b))}
+  h1{font-size:20px;margin:0 0 4px;font-weight:650}
+  .sub{color:var(--dim);font-size:13px;line-height:1.55;margin:0 0 16px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+.librow{display:flex;align-items:center;gap:10px;padding:11px 0;border-top:1px solid var(--line)}
+.librow:first-child{border-top:none;padding-top:2px}
+.libinfo{flex:1;min-width:0}
+.libname{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.libname.tap{cursor:pointer}
+.libname.tap:after{content:"›";margin-left:6px;color:var(--dim);font-weight:400}
+.librow.on{outline:1px solid rgba(120,180,255,.6);outline-offset:1px}
+.libstat{font-size:11.5px;color:var(--dim);margin-top:3px}
+.libbtns{display:flex;gap:6px;flex:0 0 auto}
+  .row{display:flex;align-items:center;gap:10px}
+  .row.between{justify-content:space-between}
+  .btn{
+    appearance:none;border:0;border-radius:12px;padding:13px 16px;font-size:15px;font-weight:600;
+    background:var(--panel2);color:var(--fg);font-family:inherit;
+  }
+  .btn:active{transform:scale(.985);filter:brightness(1.15)}
+  .btn.primary{background:var(--accent);color:#fff}
+  .btn.green{background:var(--accent2);color:#04210f}
+  .btn.block{display:block;width:100%;text-align:center}
+  .btn[disabled]{opacity:.45}
+  .btn.sm{padding:9px 12px;font-size:13px;border-radius:10px}
+  .stat{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+  .stat div{background:var(--panel2);border-radius:10px;padding:10px 12px}
+  .stat b{display:block;font-size:18px;margin-bottom:2px}
+  .stat span{color:var(--dim);font-size:12px}
+  .kline{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:14px}
+  .stepper{display:flex;align-items:center;gap:0;background:var(--panel2);border-radius:11px;overflow:hidden}
+  .stepper button{width:44px;height:42px;border:0;background:transparent;color:var(--fg);font-size:20px;font-family:inherit}
+  .stepper button:active{background:#2c3446}
+  .stepper .val{min-width:46px;text-align:center;font-size:17px;font-weight:700}
+  .hint{color:var(--dim);font-size:12px;line-height:1.6}
+  .hint b{color:var(--fg);font-weight:600}
+  .warnbox{border-color:#4a3a12;background:#1e1809}
+  .warnbox .hint{color:#e6c07a}
+  .list{max-height:none}
+  .gline{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px dashed var(--line);font-size:13px}
+  .gline:last-child{border-bottom:0}
+  .gline .n{color:var(--dim);white-space:nowrap}
+  #player{background:#000}
+  #stage{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#000;touch-action:none}
+  #stage img,#stage video{max-width:100%;max-height:100%;object-fit:contain;background:#000}
+  #stage img{
+    position:absolute;left:0;top:0;width:100%;height:100%;
+    transition:transform .34s cubic-bezier(.22,.61,.36,1),opacity .34s ease;
+    will-change:transform,opacity;
+  }
+  #stage video{width:100%;height:100%}
+  #audioWrap{display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center}
+  #audioWrap .ico{font-size:64px;opacity:.8}
+  .hud{
+    position:absolute;left:0;right:0;top:0;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px;
+    background:linear-gradient(#000d,#0000);pointer-events:none;transition:opacity .25s;
+  }
+  .hud .g{font-size:13px;color:#cfe0ff;letter-spacing:.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .hud .t{font-size:12px;color:#93a4bd;margin-top:3px;display:flex;justify-content:space-between;gap:10px}
+  .bar{height:3px;background:#ffffff26;border-radius:2px;margin-top:8px;overflow:hidden}
+  .bar i{display:block;height:100%;width:0;background:var(--accent);border-radius:2px;transition:width .2s}
+  .ctl{
+    position:absolute;left:0;right:0;bottom:0;padding:10px 12px calc(12px + var(--safe-b));
+    background:linear-gradient(#0000,#000c 40%,#000e);
+    display:flex;flex-direction:column;gap:8px;transition:opacity .25s;
+  }
+  .ctl .line{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .ctl button{
+    border:0;background:#ffffff17;color:#fff;border-radius:12px;height:46px;min-width:52px;
+    font-size:18px;font-family:inherit;padding:0 14px;
+  }
+  .ctl button:active{background:#ffffff2e}
+  .ctl button.main{background:var(--accent);min-width:64px}
+  .ctl button.next{background:var(--accent2);color:#04210f;font-weight:700;font-size:15px}
+  .dimmed .hud,.dimmed .ctl{opacity:0;pointer-events:none}
+  .sealed .hud,.sealed .ctl{opacity:0;pointer-events:none}
+  #stage img{will-change:transform}
+  /* 视频进度条 + 倍速 */
+  .vidbar{display:flex;align-items:center;gap:6px;transition:opacity .25s}
+  .vidbar[hidden]{display:none}
+  .vidbar .t{font-size:11px;color:#cfe0ff;font-variant-numeric:tabular-nums;min-width:40px;text-align:center;opacity:.92}
+  .vidbar input[type=range]{
+    -webkit-appearance:none;appearance:none;flex:1;min-width:60px;height:26px;background:transparent;margin:0;
+  }
+  .vidbar input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:3px;background:#ffffff38}
+  .vidbar input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:#fff;margin-top:-6px;
+    box-shadow:0 0 0 6px #ffffff16;
+  }
+  .vidbar input[type=range]::-moz-range-track{height:4px;border-radius:3px;background:#ffffff38}
+  .vidbar input[type=range]::-moz-range-thumb{width:16px;height:16px;border:0;border-radius:50%;background:#fff}
+  .ctl button.rate{font-size:13px;font-weight:700;letter-spacing:.3px}
+  .ctl .sm2{height:38px;min-width:42px;font-size:12px;border-radius:10px;padding:0 6px}
+  :fullscreen{background:#000}
+  :fullscreen .ctl{padding-bottom:calc(20px + min(env(safe-area-inset-bottom,0px),8px))}
+  .overlay{
+    position:absolute;inset:0;background:#000000d9;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;
+  }
+  .overlay h2{margin:0;font-size:19px}
+  .overlay p{margin:0;color:var(--dim);font-size:13px;line-height:1.6;max-width:30em}
+  .overlay .col{display:flex;flex-direction:column;gap:10px;width:100%;max-width:340px;margin-top:6px}
+  #loading{
+    position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;
+    display:flex;flex-direction:column;align-items:center;gap:10px;pointer-events:none;
+    background:#000000bd;border:1px solid #ffffff26;border-radius:14px;padding:18px 22px;
+    color:#cfe0ff;font-size:13px;
+  }
+  #toast{
+    position:absolute;left:50%;bottom:calc(96px + var(--safe-b));transform:translateX(-50%);
+    background:#000000cc;border:1px solid #ffffff26;color:#fff;padding:9px 14px;border-radius:10px;
+    font-size:13px;max-width:88vw;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9;
+  }
+  #toast.show{opacity:1}
+  .spin{width:34px;height:34px;border-radius:50%;border:3px solid #ffffff2b;border-top-color:var(--accent);animation:sp 1s linear infinite}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  [hidden]{display:none !important}
+</style>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="application-name" content="按组随机播放">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="随机组播放">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+</head>
+<body>
+
+<!-- ========== 首页 ========== -->
+<div id="home" class="screen">
+  <h1>按组随机播放</h1>
+  <p class="sub">每组 = 一个子文件夹，组内按顺序连播，组与组不交叉；每批随机抽几组，一轮内不重复。</p>
+
+  <div class="card">
+    <button id="pickBtn" class="btn primary block">选择素材文件夹</button>
+    <p class="hint" style="margin:10px 0 0">选<b>装着各组文件夹的那一层</b>（例如 <b>素材/</b>），里面是 组A、组B……；选好后数据只在本机浏览器里处理，不会上传。</p>
+    <button id="demoBtn" class="btn block" style="margin-top:10px;background:transparent;border:1px dashed #3a465c;color:#9fb4d4">没素材？先看演示</button>
+    <div id="summary" hidden>
+      <div class="stat">
+        <div><b id="sGroups">0</b><span>组</span></div>
+        <div><b id="sItems">0</b><span>个文件</span></div>
+      </div>
+      <div class="kline">
+        <span style="font-size:14px">每批抽</span>
+        <div class="stepper">
+          <button id="kMinus" aria-label="减少">−</button>
+          <span class="val" id="kVal">3</span>
+          <button id="kPlus" aria-label="增加">+</button>
+        </div>
+        <span style="font-size:14px">组</span>
+      </div>
+      <div class="kline">
+        <span style="font-size:14px">图片停留</span>
+        <div class="stepper">
+          <button id="sMinus" aria-label="减少">−</button>
+          <span class="val" id="sVal">5</span>
+          <button id="sPlus" aria-label="增加">+</button>
+        </div>
+        <span style="font-size:14px">秒</span>
+      </div>
+      <button id="saveBtn" class="btn block" style="margin-top:10px;background:transparent;border:1px dashed #3a465c;color:#9fb4d4">存到浏览器（最多 3 个素材库）</button>
+      <button id="addBtn" class="btn block" hidden style="margin-top:8px;background:transparent;border:1px dashed #4a6b4a;color:#a8d4a8">添加素材到当前素材库</button>
+      <p class="hint" id="saveHint" hidden style="margin:8px 0 0"></p>
+      <p class="hint" id="memWarn" hidden style="margin:8px 0 0;color:#e6c07a"></p>
+      <button id="startBtn" class="btn green block" style="margin-top:14px">开始播放这一批</button>
+      <p class="hint" id="queueHint" style="margin:10px 0 0"></p>
+    </div>
+  </div>
+
+  <div class="card" id="libCard" hidden>
+    <div class="row between" style="margin-bottom:4px">
+      <b style="font-size:14px">浏览器里存的素材库</b>
+      <span class="hint" id="libCount" style="margin:0"></span>
+    </div>
+    <div id="libList"></div>
+    <p class="hint" id="libHint" style="margin:10px 0 0"></p>
+  </div>
+
+  <div class="card" id="groupCard" hidden>
+    <div class="row between" style="margin-bottom:6px">
+      <b style="font-size:14px">识别到的组</b>
+      <button id="listToggle" class="btn sm">展开</button>
+    </div>
+    <div id="groupList" class="list" hidden></div>
+  </div>
+
+  <div class="card warnbox" id="codecCard" hidden>
+    <p class="hint" id="codecText"></p>
+  </div>
+
+  <p class="hint" style="text-align:center;margin:18px 0 0">队列记在浏览器本地，关掉再打开会接着上一轮继续。</p>
+</div>
+
+<!-- ========== 播放器 ========== -->
+<div id="player" class="screen" hidden>
+  <div id="stage">
+    <div id="audioWrap"><div class="ico">♪</div><div id="audioName" style="font-size:15px;word-break:break-all"></div></div>
+  </div>
+
+  <div id="loading" hidden><div class="spin"></div><span id="loadText">读取中…</span></div>
+
+  <div class="hud" id="hud">
+    <div class="g" id="hudGroup">第 1/3 组 · 组名</div>
+    <div class="t"><span id="hudItem">1/10</span><span id="hudRound">第 1 轮</span></div>
+    <div class="bar"><i id="hudBar"></i></div>
+  </div>
+
+  <div class="ctl" id="ctl">
+    <div class="vidbar" id="vidBar" hidden>
+      <span class="t" id="tNow">0:00</span>
+      <input id="seek" type="range" min="0" max="1000" step="1" value="0" aria-label="视频进度">
+      <span class="t" id="tAll">0:00</span>
+      <button id="back10" class="sm2" aria-label="后退 10 秒">10◀</button>
+      <button id="fwd10" class="sm2" aria-label="前进 10 秒">▶10</button>
+    </div>
+    <div class="line" style="justify-content:center;gap:16px">
+      <button id="prevBtn" aria-label="上一个">⏮</button>
+      <button id="playBtn" class="main" aria-label="播放/暂停">⏸</button>
+      <button id="nextBtn" aria-label="下一个">⏭</button>
+      <button id="rateBtn" class="rate" aria-label="播放速度">1×</button>
+    </div>
+    <div class="line">
+      <button id="batchBtn" class="next" style="flex:1">换一批</button>
+      <button id="fsBtn" aria-label="全屏">⛶</button>
+      <button id="uiBtn" aria-label="隐藏全部界面">👁</button>
+      <button id="homeBtn" aria-label="返回">⌂</button>
+    </div>
+  </div>
+
+  <div class="overlay" id="overlay" hidden>
+    <div class="spin" id="spin" hidden></div>
+    <h2 id="ovTitle">准备中</h2>
+    <p id="ovText"></p>
+    <div class="col" id="ovBtns"></div>
+  </div>
+
+  <div id="toast"></div>
+</div>
+
+<input id="picker" type="file" webkitdirectory directory multiple hidden>
+
+<script>/*__LOGIC_START__*/
+"use strict";
+var VIDEO_EXT = ["mp4","m4v","webm","mkv","mov","avi","3gp","3g2","ts","m2ts","wmv","flv","ogv","mpg","mpeg"];
+var IMAGE_EXT = ["jpg","jpeg","jfif","png","gif","webp","bmp","avif","heic","heif","tif","tiff"];
+var AUDIO_EXT = ["mp3","m4a","m4b","aac","wav","flac","ogg","oga","opus","wma","ape"];
+var SKIP_DIRS = [".", "..", "__MACOSX", "System Volume Information", "$RECYCLE.BIN", ".thumbnails", ".trashed-"];
+
+function extOf(name) {
+  var s = String(name || "");
+  var i = s.lastIndexOf(".");
+  return i < 0 ? "" : s.slice(i + 1).toLowerCase();
+}
+
+function kindOf(name) {
+  var e = extOf(name);
+  if (IMAGE_EXT.indexOf(e) >= 0) return "image";
+  if (VIDEO_EXT.indexOf(e) >= 0) return "video";
+  if (AUDIO_EXT.indexOf(e) >= 0) return "audio";
+  return null;
+}
+
+/* 自然排序：数字段按数值比较，IMG_2 在 IMG_10 前 */
+function naturalKey(name) {
+  var s = String(name || "");
+  var parts = s.split(/(\d+)/);
+  var out = [];
+  for (var i = 0; i < parts.length; i++) {
+    var p = parts[i];
+    if (p === "") continue;
+    if (/^\d+$/.test(p)) out.push([0, parseInt(p, 10)]);
+    else out.push([1, p.toLowerCase()]);
+  }
+  return out;
+}
+
+function cmpNatural(a, b) {
+  var ka = naturalKey(a), kb = naturalKey(b);
+  var n = Math.min(ka.length, kb.length);
+  for (var i = 0; i < n; i++) {
+    var x = ka[i], y = kb[i];
+    if (x[0] !== y[0]) return x[0] - y[0];
+    if (x[1] !== y[1]) return x[1] < y[1] ? -1 : 1;
+  }
+  return ka.length - kb.length;
+}
+
+function splitRel(rel) {
+  return String(rel || "").replace(/\\/g, "/").split("/").filter(function (p) { return p.length > 0; });
+}
+
+function isSkippedDir(name) {
+  var s = String(name || "");
+  if (s.charAt(0) === ".") return true;
+  for (var i = 0; i < SKIP_DIRS.length; i++) if (s === SKIP_DIRS[i]) return true;
+  return false;
+}
+
+/*
+ * entries: [{rel: "素材/组A/1.mp4", name:"1.mp4", size:123}]
+ * 返回 {rootName, groups:[{name, items:[{name, rel, kind, size}]}], total, skipped}
+ * 规则：所有条目相对路径深度>=3 时，组 = 第 2 段（第 1 段是用户选中的根目录）；
+ *       深度==2 时说明用户直接选中了某一组，此时整体作为 1 组。
+ */
+function buildGroups(entries) {
+  var list = [];
+  var skipped = 0;
+  for (var i = 0; i < entries.length; i++) {
+    var e = entries[i] || {};
+    var segs = splitRel(e.rel || e.webkitRelativePath || e.name);
+    var kind = kindOf(e.name || segs[segs.length - 1]);
+    if (!kind) { skipped++; continue; }
+    if (segs.length < 2) { skipped++; continue; }
+    list.push({ segs: segs, name: e.name || segs[segs.length - 1], size: e.size || 0, kind: kind, file: e.file || null });
+  }
+  if (!list.length) return { rootName: "", groups: [], total: 0, skipped: skipped };
+
+  var maxDepth = 0;
+  for (var j = 0; j < list.length; j++) if (list[j].segs.length > maxDepth) maxDepth = list[j].segs.length;
+  var multi = maxDepth >= 3;
+  var rootName = list[0].segs[0];
+  var map = {}, order = [];
+
+  for (var k = 0; k < list.length; k++) {
+    var it = list[k];
+    var gname;
+    if (multi) {
+      if (it.segs.length < 3) continue;               /* 根目录下的散文件，跳过 */
+      if (isSkippedDir(it.segs[1])) continue;
+      gname = it.segs[1];
+    } else {
+      gname = it.segs[0];
+    }
+    it.inner = it.segs.slice(multi ? 2 : 1).join("/") || it.name;
+    if (!map[gname]) { map[gname] = { name: gname, items: [] }; order.push(gname); }
+    map[gname].items.push({ name: it.name, rel: it.segs.join("/"), inner: it.inner, kind: it.kind, size: it.size, file: it.file });
+  }
+
+  var groups = [];
+  for (var m = 0; m < order.length; m++) {
+    var g = map[order[m]];
+    g.items.sort(function (a, b) { return cmpNatural(a.inner, b.inner); });
+    if (g.items.length) groups.push(g);
+  }
+  groups.sort(function (a, b) { return cmpNatural(a.name, b.name); });
+  var total = 0;
+  for (var n = 0; n < groups.length; n++) total += groups[n].items.length;
+  return { rootName: rootName, groups: groups, total: total, skipped: skipped };
+}
+
+function shuffle(arr, rand) {
+  rand = rand || Math.random;
+  for (var i = arr.length - 1; i > 0; i--) {
+    var j = Math.floor(rand() * (i + 1));
+    var t = arr[i]; arr[i] = arr[j]; arr[j] = t;
+  }
+  return arr;
+}
+
+function queueKey(rootName) { return "rgQueue:v1:" + String(rootName || ""); }
+
+function emptyQueue(names) {
+  return { remaining: shuffle(names.slice()), known: names.slice(), round: 0, batches: 0 };
+}
+
+/* 素材增删后同步队列：新增组随机插入，删除的组从队列剔除 */
+function syncQueue(q, names) {
+  var known = q.known || [];
+  var remaining = q.remaining || [];
+  var set = {};
+  var i;
+  for (i = 0; i < names.length; i++) set[names[i]] = true;
+
+  var kept = [];
+  for (i = 0; i < remaining.length; i++) if (names.indexOf(remaining[i]) >= 0) kept.push(remaining[i]);
+  q.remaining = kept;
+
+  var added = [];
+  for (i = 0; i < names.length; i++) if (known.indexOf(names[i]) < 0) added.push(names[i]);
+  if (added.length) {
+    shuffle(added);
+    for (i = 0; i < added.length; i++) {
+      var pos = Math.floor(Math.random() * (q.remaining.length + 1));
+      q.remaining.splice(pos, 0, added[i]);
+    }
+  }
+  q.known = names.slice();
+  q.round = q.round || 0;
+  q.batches = q.batches || 0;
+  return q;
+}
+
+/*
+ * 抽一批：批内绝不重复；队列不够时把本轮剩余收下，再整轮洗牌补满（排除本批已取），round+1
+ * 返回 {groups:[名字...], round, partial}
+ */
+function drawBatch(q, k, rand) {
+  rand = rand || Math.random;
+  k = Math.max(1, Math.floor(k || 1));
+  var picked = [];
+  var partial = false;
+
+  if (q.remaining.length >= k) {
+    picked = q.remaining.splice(0, k);
+  } else {
+    partial = q.remaining.length > 0;
+    picked = picked.concat(q.remaining.splice(0));
+    var rest = [];
+    for (var i = 0; i < q.known.length; i++) if (picked.indexOf(q.known[i]) < 0) rest.push(q.known[i]);
+    shuffle(rest, rand);
+    q.remaining = rest;
+    q.round = (q.round || 0) + 1;
+    var need = Math.min(k, q.known.length) - picked.length;
+    if (need > 0) picked = picked.concat(q.remaining.splice(0, need));
+  }
+  q.batches = (q.batches || 0) + 1;
+  return { groups: picked, round: q.round, partial: partial };
+}
+
+function clampK(k, groupCount) {
+  var n = groupCount || 1;
+  var v = Number(k);
+  if (!isFinite(v)) v = 3;
+  v = Math.floor(v);
+  if (v < 1) v = 1;
+  if (v > n) v = n;
+  return v;
+}
+
+function fileUrlFor(file) { return file ? URL.createObjectURL(file) : ""; }
+
+/* 「存到浏览器」用的清单：只放可序列化的字段，blob 另外按 key 存；pfx 是库位前缀 */
+function buildMeta(rootName, groups, now, pfx) {
+  var gs = [], total = 0, bytes = 0;
+  for (var i = 0; i < groups.length; i++) {
+    var g = groups[i] || {};
+    var items = g.items || [], its = [];
+    for (var j = 0; j < items.length; j++) {
+      var it = items[j];
+      if (!it || !it.rel) continue;
+      its.push({ name: it.name, rel: it.rel, inner: it.inner || it.name, kind: it.kind || kindOf(it.name), size: it.size || 0 });
+      total++;
+      bytes += it.size || 0;
+    }
+    if (its.length) gs.push({ name: g.name, items: its });
+  }
+  var meta = { v: 1, rootName: String(rootName || ""), savedAt: now || Date.now(), total: total, bytes: bytes, groups: gs };
+  if (typeof pfx === "string") meta.pfx = pfx;
+  return meta;
+}
+
+/* 从清单还原成和 buildGroups 一样结构的组（file 为 null，key 指向存储里的 blob）
+   slot：素材库位号；给了就把文件 key 变成 "槽位/rel"，不同库位互不覆盖 */
+function groupsFromMeta(meta, slot) {
+  var empty = { rootName: "", groups: [], total: 0 };
+  if (!meta || meta.v !== 1 || !(meta.groups instanceof Array)) return empty;
+  var pfx = typeof meta.pfx === "string" ? meta.pfx : (slot ? String(slot) + "/" : "");
+  var groups = [];
+  for (var i = 0; i < meta.groups.length; i++) {
+    var g = meta.groups[i];
+    if (!g || !(g.items instanceof Array)) continue;
+    var items = [];
+    for (var j = 0; j < g.items.length; j++) {
+      var it = g.items[j];
+      if (!it || !it.rel) continue;
+      var kind = it.kind || kindOf(it.name);
+      if (!kind) continue;
+      items.push({ name: it.name, rel: it.rel, inner: it.inner || it.name, kind: kind, size: it.size || 0, key: pfx + it.rel, file: null });
+    }
+    items.sort(function (a, b) { return cmpNatural(a.inner, b.inner); });
+    if (items.length) groups.push({ name: g.name, items: items });
+  }
+  groups.sort(function (a, b) { return cmpNatural(a.name, b.name); });
+  var total = 0;
+  for (var k = 0; k < groups.length; k++) total += groups[k].items.length;
+  return { rootName: meta.rootName || "", groups: groups, total: total };
+}
+
+function metaTotals(meta) {
+  var groups = 0, items = 0;
+  var gs = (meta && meta.groups) || [];
+  for (var i = 0; i < gs.length; i++) {
+    if (gs[i] && gs[i].items && gs[i].items.length) { groups++; items += gs[i].items.length; }
+  }
+  return { groups: groups, items: items, bytes: (meta && meta.bytes) || 0, savedAt: (meta && meta.savedAt) || 0 };
+}
+
+function fmtBytes(n) {
+  n = Number(n) || 0;
+  if (n < 1024) return Math.round(n) + " B";
+  var u = ["KB", "MB", "GB", "TB"], i = -1;
+  do { n = n / 1024; i++; } while (n >= 1024 && i < u.length - 1);
+  return (n >= 100 ? n.toFixed(0) : n.toFixed(1)) + " " + u[i];
+}
+
+/* 素材库位：最多 3 个库，互不覆盖 */
+var MAX_SLOTS = 3;
+var SLOT_IDS = ["s1", "s2", "s3"];
+function slotFileKey(slot, rel) { return String(slot) + "/" + String(rel); }
+
+/* 秒数 → 0:00 / 1:02:03 */
+function fmtTime(s) {
+  var t = Math.max(0, Math.floor(Number(s) || 0));
+  var h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), ss = t % 60;
+  var mm = (m < 10 && h > 0 ? "0" + m : String(m));
+  var sss = (ss < 10 ? "0" : "") + ss;
+  return h > 0 ? h + ":" + mm + ":" + sss : mm + ":" + sss;
+}
+
+var RGLogic = {
+  VIDEO_EXT: VIDEO_EXT, IMAGE_EXT: IMAGE_EXT, AUDIO_EXT: AUDIO_EXT,
+  extOf: extOf, kindOf: kindOf, naturalKey: naturalKey, cmpNatural: cmpNatural,
+  splitRel: splitRel, buildGroups: buildGroups, shuffle: shuffle,
+  queueKey: queueKey, emptyQueue: emptyQueue, syncQueue: syncQueue, drawBatch: drawBatch,
+  clampK: clampK, buildMeta: buildMeta, groupsFromMeta: groupsFromMeta, metaTotals: metaTotals, fmtBytes: fmtBytes,
+  MAX_SLOTS: MAX_SLOTS, SLOT_IDS: SLOT_IDS, slotFileKey: slotFileKey, fmtTime: fmtTime
+};
+
+if (typeof module !== "undefined" && module.exports) module.exports = RGLogic;
+/*__LOGIC_END__*/</script>
+
+<script>
+(function () {
+  "use strict";
+  var L = RGLogic;
+  var $ = function (id) { return document.getElementById(id); };
+
+  var state = {
+    groups: [],          /* [{name, items:[{name, rel, inner, kind, size, file}]}] */
+    rootName: "",
+    k: 3,
+    imageSeconds: 5,
+    queue: null,
+    batch: [],           /* 当前批的组名 */
+    round: 0,
+    flat: [],            /* 当前批展开后的播放项 [{group, name, kind, file, groupIndex}] */
+    idx: -1,
+    token: 0,            /* 每换一项 +1，旧定时器/回调看到 token 变了就自己失效 */
+    playing: false,
+    paused: false,       /* 用户按了暂停：手动切下一张也保持暂停，不会自己动 */
+    timer: null,
+    slideDir: 1,         /* 图片切换方向：+1 下一张（从右进），-1 上一张（从左进） */
+    swipeGuard: false,   /* 刚滑过一张，别把随后的 click 当成点击 */
+    currentUrl: "",
+    wakeLock: null,
+    hudTimer: null,
+    slotMetas: {},   /* 3 个素材库位的清单，key 是库位号 */
+    slotId: null,    /* 当前主界面展示的是哪一格库位（手选文件夹时为 null） */
+    fromSlot: false, /* 现在显示的清单是不是刚从库位里读出来的（决定摘要提示与按钮文案） */
+    saving: false,
+    loading: false,
+    pre: {},             /* 预解码缓存：idx → {it, url, img}，切换前先把下一张解码好 */
+    adopt: null,         /* 手指拖动切过去的那张，交给 playResolved 直接接管 */
+    zoom: { el: null, s: 1, x: 0, y: 0 },   /* 当前项的缩放状态（双指捏合/双击） */
+    uiHidden: false,     /* 沉浸模式：藏掉 HUD 和控制条 */
+    rate: 1,             /* 视频倍速，记在 localStorage 里 */
+    video: null,         /* 当前 video 元素，进度条和倍速都对着它 */
+    seeking: false       /* 手指正按着进度条拖 */
+  };
+
+  var els = {
+    home: $("home"), player: $("player"), picker: $("picker"),
+    pickBtn: $("pickBtn"), demoBtn: $("demoBtn"), summary: $("summary"), sGroups: $("sGroups"), sItems: $("sItems"),
+    kVal: $("kVal"), sVal: $("sVal"), kMinus: $("kMinus"), kPlus: $("kPlus"),
+    sMinus: $("sMinus"), sPlus: $("sPlus"), startBtn: $("startBtn"), queueHint: $("queueHint"),
+    saveBtn: $("saveBtn"), saveHint: $("saveHint"), memWarn: $("memWarn"), addBtn: $("addBtn"),
+    libCard: $("libCard"), libCount: $("libCount"), libList: $("libList"), libHint: $("libHint"),
+    groupCard: $("groupCard"), groupList: $("groupList"), listToggle: $("listToggle"),
+    codecCard: $("codecCard"), codecText: $("codecText"),
+    stage: $("stage"), audioWrap: $("audioWrap"), audioName: $("audioName"),
+    loading: $("loading"), loadText: $("loadText"),
+    hud: $("hud"), hudGroup: $("hudGroup"), hudItem: $("hudItem"), hudRound: $("hudRound"), hudBar: $("hudBar"),
+    ctl: $("ctl"), prevBtn: $("prevBtn"), playBtn: $("playBtn"), nextBtn: $("nextBtn"), rateBtn: $("rateBtn"),
+    vidBar: $("vidBar"), seek: $("seek"), tNow: $("tNow"), tAll: $("tAll"), back10: $("back10"), fwd10: $("fwd10"),
+    batchBtn: $("batchBtn"), homeBtn: $("homeBtn"), fsBtn: $("fsBtn"), uiBtn: $("uiBtn"),
+    overlay: $("overlay"), ovTitle: $("ovTitle"), ovText: $("ovText"), ovBtns: $("ovBtns"), spin: $("spin"),
+    toast: $("toast")
+  };
+
+  /* ---------- 小工具 ---------- */
+  function toast(msg, ms) {
+    els.toast.textContent = msg;
+    els.toast.classList.add("show");
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function () { els.toast.classList.remove("show"); }, ms || 2200);
+  }
+  function loadLS(key) {
+    try { var s = localStorage.getItem(key); return s ? JSON.parse(s) : null; } catch (e) { return null; }
+  }
+  function saveLS(key, val) {
+    try { localStorage.setItem(key, JSON.stringify(val)); return true; } catch (e) { return false; }
+  }
+  function overlayShow(title, text, btns, spinning) {
+    els.ovTitle.textContent = title || "";
+    els.ovText.textContent = text || "";
+    els.spin.hidden = !spinning;
+    els.ovBtns.innerHTML = "";
+    (btns || []).forEach(function (b) {
+      var el = document.createElement("button");
+      el.className = "btn " + (b.style || "");
+      el.textContent = b.label;
+      el.onclick = b.onClick;
+      els.ovBtns.appendChild(el);
+    });
+    els.overlay.hidden = false;
+  }
+  function overlayHide() { els.overlay.hidden = true; }
+
+  /* ---------- 浏览器存储：最多 3 个素材库位（IndexedDB；打不开退化成内存，只本次有效） ---------- */
+  var Store = (function () {
+    var DB_NAME = "rgStore", DB_VER = 1, S_FILE = "files", S_META = "meta", LEGACY = "current";
+    var mode = "mem", db = null;
+    var memFiles = {}, memMetas = {};
+
+    function openDb() {
+      return new Promise(function (res, rej) {
+        if (typeof indexedDB === "undefined") { rej(new Error("no-idb")); return; }
+        var req;
+        try { req = indexedDB.open(DB_NAME, DB_VER); } catch (e) { rej(e); return; }
+        req.onupgradeneeded = function () {
+          var d = req.result;
+          if (!d.objectStoreNames.contains(S_FILE)) d.createObjectStore(S_FILE);
+          if (!d.objectStoreNames.contains(S_META)) d.createObjectStore(S_META);
+        };
+        req.onsuccess = function () { db = req.result; res(); };
+        req.onerror = function () { rej(req.error || new Error("open")); };
+        req.onblocked = function () { rej(new Error("blocked")); };
+      });
+    }
+    function idbGet(store, key) {
+      return new Promise(function (res, rej) {
+        var t;
+        try { t = db.transaction(store, "readonly"); } catch (e) { rej(e); return; }
+        var g = t.objectStore(store).get(key);
+        g.onsuccess = function () { res(g.result === undefined ? null : g.result); };
+        g.onerror = function () { rej(g.error || new Error("get")); };
+      });
+    }
+    function idbPut(store, key, val) {
+      return new Promise(function (res, rej) {
+        var t;
+        try { t = db.transaction(store, "readwrite"); } catch (e) { rej(e); return; }
+        try { t.objectStore(store).put(val, key); } catch (e) { rej(e); return; }
+        t.oncomplete = function () { res(); };
+        t.onerror = function () { rej(t.error || new Error("put")); };
+        t.onabort = function () { rej(t.error || new Error("abort")); };
+      });
+    }
+    function idbDel(store, key) {
+      return new Promise(function (res, rej) {
+        var t;
+        try { t = db.transaction(store, "readwrite"); } catch (e) { rej(e); return; }
+        t.objectStore(store).delete(key);
+        t.oncomplete = function () { res(); };
+        t.onerror = function () { rej(t.error || new Error("del")); };
+      });
+    }
+
+    function readSlot(id) {
+      if (mode !== "idb") return Promise.resolve(memMetas[id] || null);
+      return idbGet(S_META, id).catch(function () { return null; });
+    }
+    function writeSlot(id, meta) {
+      if (mode !== "idb") { memMetas[id] = meta; return Promise.resolve(); }
+      return idbPut(S_META, id, meta);
+    }
+    function deleteSlot(id) {
+      if (mode !== "idb") { delete memMetas[id]; return Promise.resolve(); }
+      return idbDel(S_META, id);
+    }
+
+    return {
+      mode: function () { return mode; },
+      init: function () {
+        return openDb().then(function () { mode = "idb"; return mode; }, function () { mode = "mem"; return mode; });
+      },
+      /* 老版本只存了一个 "current"：搬进第 1 个库位，文件 key 仍是原来的 rel（pfx 记为空串） */
+      migrate: function () {
+        return readSlot(LEGACY).then(function (old) {
+          if (!old || old.v !== 1) return null;
+          if (typeof old.pfx !== "string") old.pfx = "";
+          return writeSlot(L.SLOT_IDS[0], old).then(function () { return deleteSlot(LEGACY); });
+        }).catch(function () { return null; });
+      },
+      readSlot: readSlot,
+      writeSlot: writeSlot,
+      deleteSlot: deleteSlot,
+      putFile: function (key, blob) {
+        if (mode !== "idb") { memFiles[key] = blob; return Promise.resolve(); }
+        return idbPut(S_FILE, key, { blob: blob, size: (blob && blob.size) || 0, at: Date.now() });
+      },
+      getFile: function (key) {
+        if (mode !== "idb") return Promise.resolve(memFiles[key] || null);
+        return idbGet(S_FILE, key).then(function (r) { return r ? r.blob : null; }).catch(function () { return null; });
+      },
+      deleteFile: function (key) {
+        if (mode !== "idb") { delete memFiles[key]; return Promise.resolve(); }
+        return idbDel(S_FILE, key).catch(function () {});
+      },
+      persist: function () {
+        try {
+          if (navigator.storage && navigator.storage.persist) {
+            return navigator.storage.persist().catch(function () { return false; });
+          }
+        } catch (e) {}
+        return Promise.resolve(false);
+      },
+      estimate: function () {
+        try {
+          if (navigator.storage && navigator.storage.estimate) {
+            return navigator.storage.estimate().catch(function () { return null; });
+          }
+        } catch (e) {}
+        return Promise.resolve(null);
+      }
+    };
+  })();
+
+  /* 清单里记着 pfx（老清单是空串），新清单是 "s1/" 这种库位前缀 */
+  function slotPrefix(meta, slotId) {
+    if (meta && typeof meta.pfx === "string") return meta.pfx;
+    return slotId ? String(slotId) + "/" : "";
+  }
+
+  function refreshLibrary() {
+    return Store.init().then(function () { return Store.migrate(); }).then(function () {
+      return Promise.all(L.SLOT_IDS.map(function (id) { return Store.readSlot(id); }));
+    }).then(function (metas) {
+      state.slotMetas = {};
+      L.SLOT_IDS.forEach(function (id, i) {
+        var m = metas[i];
+        if (m && m.v === 1 && L.metaTotals(m).items) state.slotMetas[id] = m;
+      });
+      renderLibrary();
+    }).catch(function () { renderLibrary(); });
+  }
+
+  function renderLibrary() {
+    var ids = L.SLOT_IDS, used = 0;
+    els.libList.innerHTML = "";
+    ids.forEach(function (id, idx) {
+      var meta = state.slotMetas[id];
+      if (!meta) return;
+      used++;
+      var t = L.metaTotals(meta);
+      var row = document.createElement("div");
+      row.className = "librow" + (state.slotId === id ? " on" : "");
+      var info = document.createElement("div");
+      info.className = "libinfo";
+      var nm = document.createElement("div");
+      nm.className = "libname tap";
+      nm.textContent = meta.rootName || ("素材库 " + (idx + 1));
+      nm.onclick = function () { openSlot(id); };      /* 点名字 → 进这一格的主界面调参数 */
+      var st = document.createElement("div");
+      st.className = "libstat";
+      st.textContent = "库位 " + (idx + 1) + " · " + t.groups + " 组 · " + t.items + " 项 · " + L.fmtBytes(t.bytes);
+      info.appendChild(nm);
+      info.appendChild(st);
+      var btns = document.createElement("div");
+      btns.className = "libbtns";
+      var pb = document.createElement("button");
+      pb.className = "btn sm primary";
+      pb.textContent = "播放";
+      pb.onclick = function () { playSlot(id); };
+      var db = document.createElement("button");
+      db.className = "btn sm";
+      db.textContent = "删除";
+      db.onclick = function () { removeSlot(id, meta.rootName); };
+      btns.appendChild(pb);
+      btns.appendChild(db);
+      row.appendChild(info);
+      row.appendChild(btns);
+      els.libList.appendChild(row);
+    });
+    els.libCount.textContent = used + "/" + ids.length;
+    els.libCard.hidden = used === 0;
+    var idbOk = Store.mode() === "idb";
+    els.memWarn.hidden = idbOk;
+    if (!idbOk) {
+      els.memWarn.textContent = "⚠ 这个打开方式不允许网页存数据：存了也只本次有效，关掉就没了。请用 Chrome 打开手机上的这个 html（文件管理里选中它 → 用 Chrome 打开），存过之后就不用再传。";
+    }
+    els.libHint.textContent = idbOk
+      ? "点库位名字进入这一格的设置页（调每批组数、图片停留秒数、看组列表）；点「播放」直接开播。"
+      : "当前打开方式不允许网页存数据（比如某些内嵌预览），只能本次有效。";
+  }
+
+  /* 挑库位：同名覆盖 > 第一个空位 > 满了就提示先删一个 */
+
+  /* 存素材：replace = 用这次选的替换同名/新库位；append = 把这次选的搬进当前打开的库 */
+  function saveCurrent(mode) {
+    mode = (mode === "append") ? "append" : "replace";
+    if (!state.groups.length) { toast("先选素材文件夹"); return; }
+    if (state.saving) return;
+
+    var slotId, old;
+    if (mode === "append") {
+      slotId = state.slotId;
+      if (!slotId || !state.slotMetas[slotId]) { toast("先点库位名字进到一个素材库，再点「添加素材」"); return; }
+      old = state.slotMetas[slotId];
+    } else {
+      slotId = replaceTarget().slotId;
+      if (!slotId) { toast("3 个素材库位都满了：先在下面删掉一个再存", 5200); return; }
+      old = state.slotMetas[slotId] || null;
+    }
+
+    var pfx = slotId + "/";
+    var oldPfx = old ? slotPrefix(old, slotId) : "";
+    var libRoot = (mode === "append" && old) ? (old.rootName || state.rootName) : state.rootName;
+
+    /* 添加模式：把「这次选的」重新落到「库根/组名/组内相对路径」下，相当于把文件夹搬进库 */
+    var newGroups = state.groups.map(function (g) {
+      if (mode !== "append") return { name: g.name, items: g.items };
+      return {
+        name: g.name,
+        items: g.items.map(function (it) {
+          return {
+            name: it.name, inner: it.inner, kind: it.kind, size: it.size, file: it.file,
+            rel: libRoot + "/" + g.name + "/" + (it.inner || it.name)
+          };
+        })
+      };
+    });
+
+    var oldRel = {};
+    if (old) (old.groups || []).forEach(function (g) {
+      (g.items || []).forEach(function (it) { oldRel[it.rel] = it; });
+    });
+
+    function needUpload(it) {
+      if (!it.file) return false;                                                     /* 库里本来就有 */
+      var prev = oldRel[it.rel];
+      if (prev && Number(prev.size) === Number(it.size || it.file.size)) return false;  /* 同路径同大小：跳过 */
+      return true;
+    }
+    var todo = [], totalCount = 0;
+    newGroups.forEach(function (g) {
+      g.items.forEach(function (it) { totalCount++; if (needUpload(it)) todo.push(it); });
+    });
+    var reuse = totalCount - todo.length;
+    var totalBytes = 0;
+    todo.forEach(function (it) { totalBytes += it.size || (it.file && it.file.size) || 0; });
+
+    /* 合并后的清单：添加 = 库里原有的一律保留；覆盖 = 只留这次选的 */
+    var merged;
+    if (mode === "append" && old) {
+      var oldByName = {};
+      (old.groups || []).forEach(function (g) { oldByName[g.name] = g; });
+      merged = newGroups.map(function (g) {
+        var og = oldByName[g.name];
+        if (!og) return g;
+        var seen = {};
+        g.items.forEach(function (it) { seen[it.rel] = true; });
+        var out = g.items.slice();
+        (og.items || []).forEach(function (it) {
+          if (seen[it.rel]) return;
+          out.push({ name: it.name, rel: it.rel, inner: it.inner, kind: it.kind, size: it.size, file: null, key: oldPfx + it.rel });
+        });
+        return { name: g.name, items: out };
+      });
+      var have = {};
+      newGroups.forEach(function (g) { have[g.name] = true; });
+      (old.groups || []).forEach(function (g) {
+        if (have[g.name]) return;
+        merged.push({
+          name: g.name,
+          items: (g.items || []).map(function (it) {
+            return { name: it.name, rel: it.rel, inner: it.inner, kind: it.kind, size: it.size, file: null, key: oldPfx + it.rel };
+          })
+        });
+      });
+    } else {
+      merged = newGroups;
+    }
+
+    state.saving = true;
+    els.saveBtn.disabled = true; els.addBtn.disabled = true;
+    els.saveHint.hidden = false;
+    els.saveHint.textContent = todo.length
+      ? (mode === "append" ? "添加进" : "存入") + "库位 " + (L.SLOT_IDS.indexOf(slotId) + 1) + "：" +
+        (mode === "append" ? "新增 " + todo.length + " 个文件（已有的 " + reuse + " 个跳过）" : todo.length + " 个文件") +
+        "，约 " + L.fmtBytes(totalBytes) + "…"
+      : "文件都已在库里，正在更新清单…";
+
+    var done = 0, savedBytes = 0, failed = null;
+
+    function finish() {
+      var meta = L.buildMeta(libRoot, merged, Date.now(), pfx);
+      var jobs = [];
+      if (old && mode !== "append") {     /* 覆盖：清掉这次没有的旧文件 */
+        var keep = {};
+        newGroups.forEach(function (g) { g.items.forEach(function (it) { keep[pfx + it.rel] = true; }); });
+        (old.groups || []).forEach(function (g) {
+          (g.items || []).forEach(function (it) {
+            if (!keep[oldPfx + it.rel]) jobs.push(Store.deleteFile(oldPfx + it.rel));
+          });
+        });
+      }
+      Promise.all(jobs).then(function () {
+        return Store.writeSlot(slotId, meta);
+      }).then(function () {
+        state.saving = false;
+        els.saveBtn.disabled = false; els.addBtn.disabled = false;
+        state.slotMetas[slotId] = meta;
+        state.slotId = slotId;
+        state.fromSlot = true;
+        /* 以库里的清单为准刷新界面 */
+        var res2 = L.groupsFromMeta(meta, slotId);
+        state.groups = res2.groups;
+        state.rootName = libRoot;
+        state.k = L.clampK(state.k, state.groups.length);
+        els.summary.hidden = false;
+        els.groupCard.hidden = false;
+        renderSummary({ total: res2.total, skipped: 0 });
+        checkCodecs();
+        renderLibrary();
+        refreshSaveButtons();
+        var t = L.metaTotals(meta);
+        var extra = (mode === "append")
+          ? "（本次新增 " + todo.length + " 项，原有 " + Math.max(0, reuse) + " 项没重传）"
+          : (reuse > 0 ? "（" + reuse + " 项已在库里，没重传）" : "");
+        els.saveHint.textContent = "已" + (mode === "append" ? "添加进" : "存入") + "库位 " +
+          (L.SLOT_IDS.indexOf(slotId) + 1) + "：" + t.groups + " 组 / " + t.items + " 项 / " + L.fmtBytes(t.bytes) + extra + "。";
+        toast(mode === "append" ? "已添加：" + t.groups + " 组" : "已存好：" + L.fmtBytes(t.bytes));
+      }, fail);
+    }
+
+    function fail(e) {
+      if (failed) return;
+      failed = e;
+      state.saving = false;
+      els.saveBtn.disabled = false;
+      var name = (e && e.name) || "";
+      var msg = (name === "QuotaExceededError" || /quota/i.test(String((e && e.message) || "")))
+        ? "浏览器空间不够：已存 " + L.fmtBytes(savedBytes) + " / 共 " + L.fmtBytes(totalBytes) + "。删掉一个旧素材库再试。"
+        : "存失败：" + ((e && e.message) || e);
+      els.saveHint.textContent = msg;
+      toast(msg, 6000);
+      Store.estimate().then(function (est) {
+        if (est && est.quota) {
+          els.saveHint.textContent = msg + " 当前占用 " + L.fmtBytes(est.usage || 0) + "，上限约 " + L.fmtBytes(est.quota) + "。";
+        }
+      });
+    }
+
+    /* 优先用选中的原文件；从别的库位搬过来的项，读旧 blob 再写到新 key */
+    function putOne(it) {
+      var target = pfx + it.rel;
+      if (it.file) {
+        return Store.putFile(target, it.file).then(function () { return (it.file && it.file.size) || it.size || 0; });
+      }
+      if (it.key && it.key !== target) {
+        return Store.getFile(it.key).then(function (blob) {
+          if (!blob) throw new Error("有一项读不到原文件：" + it.name);
+          return Store.putFile(target, blob).then(function () { return (blob && blob.size) || it.size || 0; });
+        });
+      }
+      return Promise.resolve(0);
+    }
+
+    function step() {
+      if (failed) return;
+      if (done >= todo.length) { finish(); return; }
+      var it = todo[done++];
+      putOne(it).then(function (bytes) {
+        savedBytes += bytes || 0;
+        els.saveHint.textContent = "已存 " + done + "/" + todo.length + " · " + L.fmtBytes(savedBytes) + " / " + L.fmtBytes(totalBytes);
+        step();
+      }, fail);
+    }
+    Store.persist().then(step);
+  }
+
+  /* 打开某个库位到「主界面」：只看这一格的组、调每批组数和停留秒数，不立刻播 */
+  function openSlot(slotId, quiet) {
+    var meta = state.slotMetas[slotId];
+    if (!meta) { toast("这个库位是空的"); return false; }
+    var res = L.groupsFromMeta(meta, slotId);
+    if (!res.groups.length) { toast("库里的记录是空的，重新存一次吧"); return false; }
+    state.groups = res.groups;
+    state.rootName = res.rootName;
+    state.slotId = slotId;
+    state.fromSlot = true;
+    state.k = L.clampK(state.k, res.groups.length);
+    els.summary.hidden = false;
+    els.groupCard.hidden = false;
+    els.saveHint.hidden = true;
+    els.overlay.hidden = true;
+    els.player.hidden = true;
+    els.home.hidden = false;
+    els.player.classList.remove("dimmed");
+    renderSummary({ total: res.total, skipped: 0 });
+    checkCodecs();
+    renderLibrary();
+    refreshSaveButtons();
+    if (!quiet) toast("已打开库位 " + (L.SLOT_IDS.indexOf(slotId) + 1) + "：文件都还在手机浏览器里，直接点「开始播放」就行", 2600);
+    return true;
+  }
+
+  function playSlot(slotId) {
+    if (!openSlot(slotId, true)) return;
+    drawAndPlay();
+  }
+
+  function removeSlot(slotId, name) {
+    var meta = state.slotMetas[slotId];
+    if (!meta) return;
+    var okDel = true;
+    try { okDel = window.confirm("删掉素材库「" + (name || "") + "」？占用的浏览器空间会释放。"); } catch (e) { okDel = true; }
+    if (!okDel) return;
+    var pfx = slotPrefix(meta, slotId);
+    var jobs = [];
+    (meta.groups || []).forEach(function (g) {
+      (g.items || []).forEach(function (it) { jobs.push(Store.deleteFile(pfx + it.rel)); });
+    });
+    Promise.all(jobs).then(function () { return Store.deleteSlot(slotId); }).then(function () {
+      delete state.slotMetas[slotId];
+      if (state.slotId === slotId) { state.slotId = null; state.fromSlot = false; }
+      state.groups.forEach(function (g) {
+        g.items.forEach(function (it) { if (it.key && it.key.indexOf(pfx) === 0) it.key = null; });
+      });
+      renderLibrary();
+      refreshSaveButtons();
+      toast("已删除素材库");
+    });
+  }
+
+  /* 覆盖存到哪一格：同名库位 > 空位（当作新建） > 当前打开的库（满了才顶掉它） */
+  function replaceTarget() {
+    var same = null, empty = null;
+    L.SLOT_IDS.forEach(function (id) {
+      var m = state.slotMetas[id];
+      if (m && m.rootName === state.rootName && !same) same = id;
+      if (!m && !empty) empty = id;
+    });
+    if (same) return { slotId: same, kind: "same" };
+    if (empty) return { slotId: empty, kind: "empty" };
+    if (state.slotId && state.slotMetas[state.slotId]) return { slotId: state.slotId, kind: "current" };
+    return { slotId: null, kind: null };
+  }
+
+  /* 存按钮的文案随「这次会存到哪 / 有没有打开一个库位」变 */
+  function refreshSaveButtons() {
+    var m = state.slotId ? state.slotMetas[state.slotId] : null;
+    var t = replaceTarget();
+    var base = "存到浏览器（最多 3 个素材库）";
+    if (t.kind === "same") {
+      els.saveBtn.textContent = "覆盖「" + (state.slotMetas[t.slotId].rootName || "同名素材库") + "」";
+    } else if (t.kind === "empty") {
+      els.saveBtn.textContent = state.rootName ? "存到浏览器（新素材库「" + state.rootName + "」）" : base;
+    } else if (t.kind === "current") {
+      els.saveBtn.textContent = "覆盖「" + (state.slotMetas[t.slotId].rootName || "当前素材库") + "」（用这次选的替换）";
+    } else {
+      els.saveBtn.textContent = state.rootName ? "存到浏览器（新素材库「" + state.rootName + "」）" : base;
+    }
+    if (m) {
+      els.addBtn.hidden = false;
+      els.addBtn.textContent = "添加素材到「" + (m.rootName || "当前素材库") + "」";
+    } else {
+      els.addBtn.hidden = true;
+      els.addBtn.textContent = "添加素材到当前素材库";
+    }
+  }
+
+  els.saveBtn.onclick = function () { saveCurrent("replace"); };
+  els.addBtn.onclick = function () { saveCurrent("append"); };
+  refreshLibrary();
+
+  /* ---------- 选文件夹 ---------- */
+  els.pickBtn.onclick = function () { els.picker.value = ""; els.picker.click(); };
+
+  els.picker.onchange = function () {
+    var files = Array.prototype.slice.call(els.picker.files || []);
+    if (!files.length) return;
+    var entries = files.map(function (f) {
+      return { rel: f.webkitRelativePath || f.name, name: f.name, size: f.size, file: f };
+    });
+    handleEntries(entries);
+  };
+
+  function handleEntries(entries) {
+    var res = L.buildGroups(entries);
+    if (!res.groups.length) {
+      var noPath = entries.every(function (e) { return String(e.rel || "").indexOf("/") < 0; });
+      if (noPath) {
+        toast("浏览器没给出文件夹结构（相对路径为空），这个版本的安卓 Chrome 可能不支持选文件夹。可先用「演示」看看效果，或改用电脑版方案。", 6000);
+      } else {
+        toast("这个文件夹里没找到图片或视频，选「装着各组文件夹」的那一层试试");
+      }
+      return;
+    }
+    state.groups = res.groups;
+    state.rootName = res.rootName;
+    state.fromSlot = false;   /* 这是刚挑的文件夹，还没进库；库位留着，方便直接「添加」进去 */
+    state.k = L.clampK(state.k, state.groups.length);
+    renderSummary(res);
+    els.summary.hidden = false;
+    els.groupCard.hidden = false;
+    els.saveHint.hidden = true;
+    els.saveBtn.disabled = false;
+    els.addBtn.disabled = false;
+    refreshSaveButtons();
+    renderLibrary();          /* 已存的库一直摆在首页，随时能换回去 */
+    checkCodecs();
+  }
+
+  /* 演示：不选文件也能看到效果（5 组 × 3 张，画在 canvas 上） */
+  els.demoBtn.onclick = function () {
+    toast("正在生成演示素材…");
+    var files = [];
+    var jobs = [];
+    var colors = ["#2f6fff", "#22c55e", "#f59e0b", "#e11d48", "#8b5cf6"];
+    for (var gi = 1; gi <= 5; gi++) {
+      for (var i = 1; i <= 3; i++) {
+        jobs.push(makeDemoImage(gi, i, colors[gi - 1], files));
+      }
+    }
+    Promise.all(jobs).then(function () {
+      els.groupList.innerHTML = "";
+      handleEntries(files);
+    }).catch(function (e) {
+      toast("演示生成失败：" + (e && e.message ? e.message : e));
+    });
+  };
+
+  function makeDemoImage(gi, i, color, out) {
+    return new Promise(function (resolve) {
+      var c = document.createElement("canvas");
+      c.width = 960; c.height = 540;
+      var x = c.getContext("2d");
+      var grad = x.createLinearGradient(0, 0, 960, 540);
+      grad.addColorStop(0, color);
+      grad.addColorStop(1, "#0b0d12");
+      x.fillStyle = grad;
+      x.fillRect(0, 0, 960, 540);
+      x.fillStyle = "#ffffff";
+      x.font = "bold 96px system-ui, sans-serif";
+      x.textAlign = "center";
+      x.fillText("组 " + gi + " · 第 " + i + " 张", 480, 300);
+      x.font = "36px system-ui, sans-serif";
+      x.fillStyle = "#ffffffcc";
+      x.fillText("演示素材", 480, 380);
+      var done = function (blob) {
+        var name = "img" + i + ".png";
+        var rel = "演示素材/组" + gi + "/" + name;
+        var file = new File([blob], name, { type: "image/png" });
+        out.push({ rel: rel, name: name, size: blob.size, file: file });
+        resolve();
+      };
+      if (c.toBlob) c.toBlob(done, "image/png");
+      else resolve();
+    });
+  }
+
+  function renderSummary(res) {
+    els.sGroups.textContent = String(state.groups.length);
+    els.sItems.textContent = String(res.total);
+    els.kVal.textContent = String(state.k);
+    els.sVal.textContent = String(state.imageSeconds);
+
+    var key = L.queueKey(state.rootName);
+    var names = state.groups.map(function (g) { return g.name; });
+    var q = loadLS(key);
+    if (q && q.known && q.remaining) {
+      state.queue = L.syncQueue(q, names);
+    } else {
+      state.queue = L.emptyQueue(names);
+    }
+    saveLS(key, state.queue);
+
+    var hint;
+    if (res.skipped > 0) hint = "另有 " + res.skipped + " 个不认识的格式已忽略。";
+    else hint = "";
+    if (state.queue.round > 0 || state.queue.batches > 0) {
+      hint += "已记录第 " + (state.queue.round + 1) + " 轮：本轮还剩 " + state.queue.remaining.length + " 组。";
+    } else {
+      hint += "第 1 轮，共 " + names.length + " 组。";
+    }
+    if (state.slotId && state.fromSlot) {
+      var lm = state.slotMetas[state.slotId];
+      hint = "来自库位 " + (L.SLOT_IDS.indexOf(state.slotId) + 1) +
+        (lm && lm.rootName ? "「" + lm.rootName + "」" : "") + " · " + hint;
+    }
+    els.queueHint.textContent = hint;
+
+    els.groupList.innerHTML = "";
+    state.groups.forEach(function (g) {
+      var d = document.createElement("div");
+      d.className = "gline";
+      var nm = document.createElement("span");
+      nm.textContent = g.name;
+      var ct = document.createElement("span");
+      ct.className = "n";
+      ct.textContent = g.items.length + " 项";
+      d.appendChild(nm); d.appendChild(ct);
+      els.groupList.appendChild(d);
+    });
+  }
+
+  function checkCodecs() {
+    var v = document.createElement("video");
+    var bad = [];
+    state.groups.forEach(function (g) {
+      g.items.forEach(function (it) {
+        if (it.kind !== "video") return;
+        var e = L.extOf(it.name);
+        var can = v.canPlayType("video/" + (e === "mkv" ? "x-matroska" : e));
+        if (!can && bad.indexOf(e) < 0) bad.push(e);
+      });
+    });
+    if (bad.length) {
+      els.codecText.textContent = "提示：本机浏览器可能播不了 " + bad.join(" / ") +
+        " 格式（安卓 Chrome 对 MKV、部分 HEVC 支持有限）。遇到这种文件会自动跳过；要原画质连播，建议用电脑端方案或 VLC。";
+      els.codecCard.hidden = false;
+    } else {
+      els.codecCard.hidden = true;
+    }
+  }
+
+  $("listToggle").onclick = function () {
+    var open = els.groupList.hidden;
+    els.groupList.hidden = !open;
+    els.listToggle.textContent = open ? "收起" : "展开";
+  };
+
+  els.kMinus.onclick = function () {
+    state.k = L.clampK(state.k - 1, state.groups.length);
+    els.kVal.textContent = String(state.k);
+  };
+  els.kPlus.onclick = function () {
+    state.k = L.clampK(state.k + 1, state.groups.length);
+    els.kVal.textContent = String(state.k);
+  };
+  els.sMinus.onclick = function () {
+    state.imageSeconds = Math.max(1, state.imageSeconds - 1);
+    els.sVal.textContent = String(state.imageSeconds);
+  };
+  els.sPlus.onclick = function () {
+    state.imageSeconds = Math.min(60, state.imageSeconds + 1);
+    els.sVal.textContent = String(state.imageSeconds);
+  };
+
+  /* ---------- 抽批 & 播放 ---------- */
+  function drawAndPlay() {
+    if (!state.groups.length) return;
+    var names = state.groups.map(function (g) { return g.name; });
+    state.queue = L.syncQueue(loadLS(L.queueKey(state.rootName)) || state.queue || L.emptyQueue(names), names);
+    var res = L.drawBatch(state.queue, L.clampK(state.k, names.length));
+    saveLS(L.queueKey(state.rootName), state.queue);
+
+    var byName = {};
+    state.groups.forEach(function (g) { byName[g.name] = g; });
+    state.batch = res.groups.filter(function (n) { return byName[n]; });
+    state.round = res.round;
+    state.flat = [];
+    state.batch.forEach(function (gn, gi) {
+      byName[gn].items.forEach(function (it) {
+        state.flat.push({ group: gn, groupIndex: gi, name: it.name, kind: it.kind, file: it.file, key: it.key });
+      });
+    });
+
+    els.summary.hidden = true;
+    els.groupCard.hidden = true;
+    els.home.hidden = true;
+    els.player.hidden = false;
+    state.idx = -1;
+    state.paused = false;               /* 新的一批从「自动播」状态开始 */
+    state.slideDir = 1;
+    startIndex(0);
+  }
+
+  function updateHud() {
+    var it = state.flat[state.idx];
+    if (!it) return;
+    els.hudGroup.textContent = "第 " + (it.groupIndex + 1) + "/" + state.batch.length + " 组 · " + it.group;
+    els.hudItem.textContent = (state.idx + 1) + "/" + state.flat.length;
+    els.hudRound.textContent = "第 " + (state.round + 1) + " 轮";
+    els.hudBar.style.width = ((state.idx + 1) / state.flat.length * 100) + "%";
+  }
+
+  /* 把一张图从舞台上撤掉，并释放它的 blob URL */
+  function rmNode(el) {
+    if (!el) return;
+    if (el.remove) { el.remove(); return; }
+    if (el.parentNode && el.parentNode.removeChild) el.parentNode.removeChild(el);
+  }
+
+  function dropImg(el, url) {
+    if (!el) return;
+    el.onerror = null;
+    var u = url || el._rgUrl || "";
+    try { el.removeAttribute("src"); } catch (e) {}
+    rmNode(el);
+    if (u && u !== state.currentUrl) { try { URL.revokeObjectURL(u); } catch (e) {} }
+  }
+
+  /* ---------- 视频倍速 + 进度 ---------- */
+  var RATES = [0.5, 0.75, 1, 1.25, 1.5, 2];
+
+  function applyRate() {
+    if (state.video) { try { state.video.playbackRate = state.rate; } catch (e) {} }
+    els.rateBtn.textContent = state.rate + "×";
+    saveLS("rgRate", state.rate);
+  }
+
+  function cycleRate(dir) {
+    var i = RATES.indexOf(state.rate);
+    if (i < 0) i = RATES.indexOf(1);
+    i = (i + (dir || 1) + RATES.length) % RATES.length;
+    state.rate = RATES[i];
+    applyRate();
+    toast("播放速度 " + state.rate + "×", 900);
+  }
+
+  function showVideoBar(on) {
+    els.vidBar.hidden = !on;
+    if (!on) state.seeking = false;
+  }
+
+  function syncVideoBar() {
+    var v = state.video;
+    if (!v || els.vidBar.hidden) return;
+    var dur = Number(v.duration) || 0, cur = Number(v.currentTime) || 0;
+    els.tAll.textContent = L.fmtTime(dur);
+    if (!state.seeking) {
+      els.tNow.textContent = L.fmtTime(cur);
+      els.seek.value = dur > 0 ? String(Math.round(cur / dur * 1000)) : "0";
+    }
+  }
+
+  function seekTo(t, fromUser) {
+    var v = state.video;
+    if (!v) return;
+    var dur = Number(v.duration) || 0;
+    if (!(dur > 0)) return;
+    var nt = Math.min(Math.max(0, dur - 0.05), Math.max(0, t));
+    try { v.currentTime = nt; } catch (e) {}
+    els.tNow.textContent = L.fmtTime(nt);
+    els.seek.value = String(Math.round(nt / dur * 1000));
+    if (fromUser && v.paused) {                    /* 拖着进度条时别停着不动 */
+      state.paused = false; state.playing = true;
+      els.playBtn.textContent = "⏸";
+      var p = v.play(); if (p && p.catch) p.catch(function () {});
+    }
+  }
+
+  function seekBy(sec) {
+    var v = state.video;
+    if (!v) { toast("这一项不是视频，没有进度可调", 1200); return; }
+    var dur = Number(v.duration) || 0;
+    if (!(dur > 0)) { toast("视频还在读取，稍等一下", 1200); return; }
+    seekTo((Number(v.currentTime) || 0) + sec, true);
+    toast((sec > 0 ? "快进 " : "后退 ") + Math.abs(sec) + " 秒", 800);
+  }
+
+  els.seek.oninput = function () {
+    var v = state.video;
+    if (!v) return;
+    state.seeking = true;
+    var dur = Number(v.duration) || 0;
+    var t = dur * (Number(els.seek.value) / 1000);
+    els.tNow.textContent = L.fmtTime(t);
+    if (dur > 0) { try { v.currentTime = t; } catch (e) {} }
+  };
+  els.seek.onchange = function () { state.seeking = false; };
+  els.rateBtn.onclick = function () { cycleRate(1); };
+  els.back10.onclick = function () { seekBy(-10); };
+  els.fwd10.onclick = function () { seekBy(10); };
+
+  function detachMedia(keepImage) {
+    var medias = els.stage.querySelectorAll("video,audio");
+    for (var i = 0; i < medias.length; i++) {
+      var el = medias[i];
+      el.onerror = null; el.onended = null;
+      el.onloadedmetadata = null; el.ontimeupdate = null;
+      try { el.pause(); } catch (e) {}
+      try { el.removeAttribute("src"); el.load(); } catch (e) {}
+      el.remove();
+    }
+    if (medias.length) { state.video = null; showVideoBar(false); }
+    if (!keepImage) {
+      var ims = els.stage.querySelectorAll("img");
+      for (var j = 0; j < ims.length; j++) dropImg(ims[j], ims[j]._rgUrl);
+    }
+  }
+
+  /* ---------- 预解码缓存：把下一张/上一张提前解码好，切换时立刻就能画 ---------- */
+  function preDrop(idx) {
+    var e = state.pre[idx];
+    if (!e) return;
+    if (e.img.parentNode) return;                /* 正在台上，先别动 */
+    delete state.pre[idx];
+    e.img.onerror = null;
+    try { e.img.removeAttribute("src"); } catch (x) {}
+    if (e.url && e.url !== state.currentUrl) { try { URL.revokeObjectURL(e.url); } catch (x) {} }
+  }
+
+  function preTrim(keep) {
+    Object.keys(state.pre).forEach(function (k) {
+      if (keep.indexOf(Number(k)) < 0) preDrop(Number(k));
+    });
+  }
+
+  function preEnsure(idx) {
+    var it = state.flat[idx];
+    if (!it || it.kind !== "image" || !it.file) return null;
+    var e = state.pre[idx];
+    if (e && e.it === it && !e.img.parentNode) return e;
+    if (e) preDrop(idx);
+    var url = URL.createObjectURL(it.file);
+    var img = document.createElement("img");
+    img.alt = it.name;
+    img._rgUrl = url;
+    img.style.transform = "translateX(0)";
+    var entry = { it: it, url: url, img: img, ready: false };
+    state.pre[idx] = entry;
+    img.src = url;
+    if (typeof img.decode === "function") {
+      try { img.decode().then(function () { entry.ready = true; }, function () { entry.ready = true; }); } catch (x) {}
+    } else { entry.ready = true; }
+    return entry;
+  }
+
+  /* 存到浏览器的素材只有 key：先把 blob 取回来，再提前解码 */
+  function warm(idx) {
+    var it = state.flat[idx];
+    if (!it || it.kind !== "image") return null;
+    if (it.file) return preEnsure(idx);
+    if (!it.key || it._warming) return null;
+    it._warming = true;
+    Store.getFile(it.key).then(function (blob) {
+      it._warming = false;
+      if (blob && !it.file) it.file = blob;
+      if (it.file) preEnsure(idx);
+    }, function () { it._warming = false; });
+    return null;
+  }
+
+  function preAround(idx) {
+    var keep = [idx];
+    if (state.flat[idx + 1] && state.flat[idx + 1].kind === "image") { warm(idx + 1); keep.push(idx + 1); }
+    if (state.flat[idx - 1] && state.flat[idx - 1].kind === "image") { warm(idx - 1); keep.push(idx - 1); }
+    preTrim(keep);
+  }
+
+  function clearStage() {
+    clearTimeout(state.timer); state.timer = null;
+    state.token = (state.token || 0) + 1;   /* 让旧的回调失效 */
+    zoomReset(false);
+    detachMedia(false);
+    preTrim([]);
+    state.adopt = null;
+    setLoading(false);
+    els.audioWrap.style.display = "none";
+    if (state.currentUrl) { try { URL.revokeObjectURL(state.currentUrl); } catch (e) {} state.currentUrl = ""; }
+  }
+
+  function startIndex(i) {
+    if (i < 0 || i >= state.flat.length) { finishBatch(); return; }
+    state.idx = i;
+    updateHud();
+    overlayHide();
+    playCurrent(++state.token);
+  }
+
+  function setLoading(on, name) {
+    state.loading = !!on;
+    els.loading.hidden = !on;
+    if (on) els.loadText.textContent = "读取中…" + (name ? "\n" + name : "");
+  }
+
+  /* 从浏览器存储里现取 blob，取到了再走真正的渲染 */
+  function playCurrent(tok) {
+    var it = state.flat[state.idx];
+    if (!it) return;
+    if (!it.file && it.key) {
+      setLoading(true, it.name);
+      Store.getFile(it.key).then(function (blob) {
+        if (state.token !== tok) return;
+        setLoading(false);
+        if (!blob) {
+          toast("浏览器存储里找不到这一项，跳过：" + it.name);
+          state.timer = setTimeout(function () { if (state.token === tok) next(); }, 800);
+          return;
+        }
+        it.file = blob;
+        playResolved(it, tok);
+      }, function () {
+        if (state.token !== tok) return;
+        setLoading(false);
+        toast("读取存储失败，跳过：" + it.name);
+        state.timer = setTimeout(function () { if (state.token === tok) next(); }, 800);
+      });
+      return;
+    }
+    playResolved(it, tok);
+  }
+
+  function playResolved(it, tok) {
+
+    var prevUrl = state.currentUrl;
+    var prevImg = els.stage.querySelector("img");
+
+    /* 手指拖动已经把这位置换好了：直接接管，不再重画，才能无缝 */
+    if (state.adopt && state.adopt.idx !== state.idx) {
+      var stale = state.adopt;
+      rmNode(stale.el);
+      state.adopt = null;
+    }
+    var adopt = state.adopt;
+    state.adopt = null;
+    var adoptEl = adopt ? adopt.el : null;
+    rmNode(adoptEl);
+    if (adopt) delete state.pre[state.idx];
+
+    /* 预解码好的那一张：直接拿来用，不用等 decode */
+    var pre = null;
+    if (!adoptEl && it.kind === "image") {
+      var e0 = state.pre[state.idx];
+      if (e0 && e0.it === it && !e0.img.parentNode) { pre = e0; delete state.pre[state.idx]; }
+    }
+
+    /* 图片 → 图片 才有滑动过渡；其余切换直接清场 */
+    var slide = !!(it.kind === "image" && prevImg && prevUrl && !adoptEl);
+    var dir = state.slideDir || 1;
+
+    clearTimeout(state.timer); state.timer = null;
+
+    zoomReset(false);                    /* 换项时把上一张的缩放还原 */
+    detachMedia(slide);
+    els.audioWrap.style.display = "none";
+    if (!slide && prevUrl) { try { URL.revokeObjectURL(prevUrl); } catch (e) {} }
+    state.currentUrl = "";
+
+    state.playing = !state.paused;      /* 暂停状态下切到下一张，仍然保持暂停 */
+    els.playBtn.textContent = state.playing ? "⏸" : "▶";
+
+    if (!it.file) {
+      toast("这一项没有可读的文件，跳过");
+      state.timer = setTimeout(function () { if (state.token === tok) next(); }, 400);
+      return;
+    }
+
+    state.currentUrl = adoptEl ? (adopt.url || "") : (pre ? pre.url : URL.createObjectURL(it.file));
+
+    if (it.kind === "image") {
+      var url = state.currentUrl;
+      var img = adoptEl || (pre ? pre.img : document.createElement("img"));
+      img.alt = it.name;
+      img._rgUrl = url;
+      img.style.transition = "";
+      img.removeAttribute("data-drag");
+      img.onerror = function () {
+        if (state.token !== tok) return;
+        toast("这张图浏览器显示不了（可能是 HEIC）：" + it.name);
+        state.timer = setTimeout(function () { if (state.token === tok) next(); }, 1200);
+      };
+      var shown = false;
+      function showImage() {
+        if (shown) return;
+        shown = true;
+        if (state.token !== tok) { try { URL.revokeObjectURL(url); } catch (e) {} return; }
+        if (slide) img.style.transform = "translateX(" + (dir > 0 ? 100 : -100) + "vw)";
+        else img.style.transform = "translateX(0)";
+        els.stage.appendChild(img);
+        if (slide) {
+          void img.offsetWidth;                       /* 先落位再起动画 */
+          img.style.transform = "translateX(0)";
+          if (prevImg) {
+            prevImg.style.transform = "translateX(" + (dir > 0 ? -100 : 100) + "vw)";
+            setTimeout(function () { dropImg(prevImg, prevUrl); }, 420);
+          }
+        }
+        if (state.playing) state.timer = setTimeout(function () { if (state.playing && state.token === tok) next(); }, state.imageSeconds * 1000);
+        preAround(state.idx);                         /* 把下一张提前解码好 */
+      }
+      if (adoptEl) {
+        showImage();                                  /* 手指已经拖到位，直接接管 */
+      } else {
+        if (!pre) img.src = url;
+        /* 预解码好了就立刻画；还没好就等它解码完再滑进来，别滑到一半看到黑底 */
+        if (typeof img.decode === "function" && !(pre && pre.ready)) {
+          var guard = setTimeout(showImage, 1500);
+          img.decode().then(function () { clearTimeout(guard); showImage(); },
+                            function () { clearTimeout(guard); showImage(); });
+        } else {
+          showImage();
+        }
+      }
+      return;
+    }
+
+    if (it.kind === "audio") {
+      els.audioName.textContent = it.name;
+      els.audioWrap.style.display = "flex";
+      var au = document.createElement("audio");
+      au.src = state.currentUrl;
+      au.onended = function () { if (state.token === tok) next(); };
+      au.onerror = function () {
+        if (state.token !== tok) return;
+        toast("音频播放失败，跳过：" + it.name);
+        state.timer = setTimeout(function () { if (state.token === tok) next(); }, 1000);
+      };
+      els.stage.appendChild(au);
+      if (!state.playing) return;                 /* 暂停中：不自动播，等按 ▶ */
+      au.play().then(function () { if (state.token !== tok) return; state.playing = true; els.playBtn.textContent = "⏸"; })
+        .catch(function () { if (state.token !== tok) return; state.playing = false; els.playBtn.textContent = "▶"; });
+      return;
+    }
+
+    var vd = document.createElement("video");
+    vd.src = state.currentUrl;
+    vd.playsInline = true;
+    vd.setAttribute("playsinline", "");
+    vd.controls = false;
+    vd.preload = "auto";
+    vd.onended = function () { if (state.token === tok) next(); };
+    vd.onerror = function () {
+      if (state.token !== tok) return;
+      toast("这个视频浏览器播不了，已跳过：" + it.name);
+      state.timer = setTimeout(function () { if (state.token === tok) next(); }, 1400);
+    };
+    vd.onclick = function (ev) {
+      ev.stopPropagation();
+      /* 界面藏起来时，点视频先把它叫回来；否则才当播放/暂停用 */
+      if (state.uiHidden) { setUiHidden(false); return; }
+      if (state.swipeGuard) { state.swipeGuard = false; return; }
+      togglePause();
+    };
+    vd.onloadedmetadata = function () { if (state.token === tok) syncVideoBar(); };
+    vd.ontimeupdate = function () { if (state.token === tok) syncVideoBar(); };
+    state.video = vd;
+    try { vd.playbackRate = state.rate; } catch (e) {}
+    els.tNow.textContent = "0:00";
+    els.tAll.textContent = "0:00";
+    els.seek.value = "0";
+    els.rateBtn.textContent = state.rate + "×";
+    showVideoBar(true);
+    els.stage.appendChild(vd);
+    if (!state.playing) { vd.preload = "auto"; return; }   /* 暂停中：停在首帧，等按 ▶ */
+    var p = vd.play();
+    if (p && p.then) {
+      p.then(function () { if (state.token !== tok) return; state.playing = true; els.playBtn.textContent = "⏸"; })
+       .catch(function () {
+         if (state.token !== tok) return;
+         state.playing = false; els.playBtn.textContent = "▶";
+         overlayShow("点一下开始播放", it.name, [{ label: "播放", style: "primary", onClick: function () { overlayHide(); vd.play(); state.playing = true; els.playBtn.textContent = "⏸"; } }], false);
+       });
+    }
+  }
+
+  function togglePause() {
+    var v = els.stage.querySelector("video");
+    var a = els.stage.querySelector("audio");
+    var el = v || a;
+    if (!el) { if (state.flat[state.idx] && state.flat[state.idx].kind === "image") { toggleImage(); } return; }
+    if (el.paused) { el.play(); state.playing = true; state.paused = false; els.playBtn.textContent = "⏸"; }
+    else { el.pause(); state.playing = false; state.paused = true; els.playBtn.textContent = "▶"; }
+  }
+
+  function toggleImage() {
+    if (state.timer) {
+      clearTimeout(state.timer); state.timer = null;
+      state.playing = false; state.paused = true; els.playBtn.textContent = "▶";
+    } else {
+      state.playing = true; state.paused = false; els.playBtn.textContent = "⏸";
+      state.timer = setTimeout(function () { if (state.playing) next(); }, state.imageSeconds * 1000);
+    }
+  }
+
+  function next() {
+    if (state.idx + 1 >= state.flat.length) { finishBatch(); return; }
+    state.slideDir = 1;
+    startIndex(state.idx + 1);
+  }
+  function prev() {
+    if (state.idx <= 0) { toast("已经是这一批的第一个"); return; }
+    state.slideDir = -1;
+    startIndex(state.idx - 1);
+  }
+
+  function finishBatch() {
+    clearStage();
+    state.playing = false;
+    els.playBtn.textContent = "▶";
+    overlayShow("这一批播完了", "共 " + state.batch.length + " 组 · " + state.flat.length + " 项", [
+      { label: "换一批", style: "green", onClick: function () { overlayHide(); drawAndPlay(); } },
+      { label: "重播这一批", style: "", onClick: function () { overlayHide(); state.slideDir = 1; startIndex(0); } },
+      { label: "返回首页", style: "", onClick: backHome }
+    ], false);
+  }
+
+  function backHome() {
+    clearStage();
+    exitFullscreen();
+    setUiHidden(false);
+    els.player.classList.remove("dimmed");
+    if (state.wakeLock) { try { state.wakeLock.release(); } catch (e) {} state.wakeLock = null; }
+    els.player.hidden = true;
+    els.home.hidden = false;
+    els.summary.hidden = false;
+    els.groupCard.hidden = false;
+    els.saveHint.hidden = true;
+    renderSummary({ total: state.groups.reduce(function (a, g) { return a + g.items.length; }, 0), skipped: 0 });
+    refreshSaveButtons();
+    renderLibrary();          /* 从库位开播后回首页，库列表要重新露出来，否则选不了别的库 */
+  }
+
+  els.startBtn.onclick = function () { drawAndPlay(); };
+  els.nextBtn.onclick = next;
+  els.prevBtn.onclick = prev;
+  els.playBtn.onclick = togglePause;
+  els.batchBtn.onclick = function () { if (state.flat.length) { toast("正在换一批…"); drawAndPlay(); } };
+  els.homeBtn.onclick = backHome;
+
+  /* ---------- 全屏 ---------- */
+  function fsElement() {
+    return document.fullscreenElement || document.webkitFullscreenElement || document.msFullscreenElement || null;
+  }
+  function updateFsLabel() { if (els.fsBtn) els.fsBtn.textContent = fsElement() ? "⤢" : "⛶"; }
+  function exitFullscreen() {
+    var ex = document.exitFullscreen || document.webkitExitFullscreen || document.msExitFullscreen;
+    if (!ex) return;
+    try { var p = ex.call(document); if (p && p.catch) p.catch(function () {}); } catch (e) {}
+  }
+  function enterFullscreen(quiet) {
+    if (fsElement()) return;
+    var el = document.documentElement;
+    var req = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
+    if (!req) {
+      if (!quiet) toast("这个浏览器不支持网页全屏：可以用 Chrome 菜单 → 全屏", 1200);
+      return;
+    }
+    try {
+      var p = req.call(el, { navigationUI: "hide" });
+      if (p && p.catch) {
+        p.catch(function () { if (!quiet) toast("全屏被浏览器拒绝了，再点一次 ⛶ 试试", 1200); });
+      }
+    } catch (e) { if (!quiet) toast("全屏失败：" + (e && e.message ? e.message : e), 1200); }
+  }
+  function toggleFullscreen() { if (fsElement()) exitFullscreen(); else enterFullscreen(false); }
+  els.fsBtn.onclick = toggleFullscreen;
+  ["fullscreenchange", "webkitfullscreenchange", "MSFullscreenChange"].forEach(function (name) {
+    document.addEventListener(name, updateFsLabel);
+  });
+  updateFsLabel();
+
+  /* ---------- 沉浸模式：一键藏掉所有界面 ---------- */
+  function setUiHidden(on) {
+    state.uiHidden = !!on;
+    if (state.uiHidden) els.player.classList.add("sealed"); else els.player.classList.remove("sealed");
+  }
+  if (els.uiBtn) {
+    els.uiBtn.onclick = function (ev) {
+      if (ev && ev.stopPropagation) ev.stopPropagation();
+      var on = !state.uiHidden;
+      setUiHidden(on);
+      if (on) toast("界面已隐藏，点屏幕任意处可以叫回来", 1000);
+    };
+  }
+
+  /* ---------- 缩放：双指捏合、双指放大后单指平移、双击放大/还原 ---------- */
+  var ZOOM_MAX = 4, ZOOM_STEP = 2.5;
+  var pinch = null, pan = null, lastTap = { t: 0, x: 0, y: 0 };
+
+  function zoomTarget() {
+    var imgs = els.stage.querySelectorAll("img");   /* 滑动时有两层，取最新那层 */
+    if (imgs && imgs.length) return imgs[imgs.length - 1];
+    return els.stage.querySelector("video");
+  }
+  function zoomApply() {
+    var z = state.zoom;
+    if (!z.el) return;
+    z.el.style.transition = "none";
+    z.el.style.transformOrigin = "center center";
+    z.el.style.transform = "translate(" + z.x + "px, " + z.y + "px) scale(" + z.s + ")";
+    z.el.style.zIndex = z.s > 1 ? "2" : "";
+  }
+  function zoomClamp() {
+    var z = state.zoom;
+    var limX = Math.max(0, (z.s - 1) * (els.stage.clientWidth || 320) / 2);
+    var limY = Math.max(0, (z.s - 1) * (els.stage.clientHeight || 640) / 2);
+    z.x = Math.min(limX, Math.max(-limX, z.x));
+    z.y = Math.min(limY, Math.max(-limY, z.y));
+  }
+  function zoomReset(animate) {
+    var z = state.zoom;
+    if (z.el) {
+      z.el.style.transition = animate ? "transform .22s ease" : "none";
+      z.el.style.transform = "translate(0px, 0px) scale(1)";
+      z.el.style.zIndex = "";
+    }
+    z.el = null; z.s = 1; z.x = 0; z.y = 0;
+    pinch = null; pan = null;
+  }
+  function zoomTo(s, cx, cy) {
+    var z = state.zoom;
+    if (!z.el) z.el = zoomTarget();
+    if (!z.el) return;
+    s = Math.min(ZOOM_MAX, Math.max(1, s));
+    z.s = s;
+    if (s <= 1.001) { zoomReset(true); return; }
+    var sw = els.stage.clientWidth || 320, sh = els.stage.clientHeight || 640;
+    z.x = ((cx || sw / 2) - sw / 2) * (1 - s);
+    z.y = ((cy || sh / 2) - sh / 2) * (1 - s);
+    zoomClamp();
+    z.el.style.transition = "transform .22s ease";
+    void z.el.offsetWidth;
+    zoomApply();
+  }
+  function toggleZoom(cx, cy) {
+    var z = state.zoom;
+    if (z.s > 1) { zoomReset(true); toast("已还原", 700); }
+    else { zoomTo(ZOOM_STEP, cx, cy); toast("已放大，双指拖动可以看细节", 1100); }
+  }
+  function tdist(a, b) {
+    var dx = a.clientX - b.clientX, dy = a.clientY - b.clientY;
+    return Math.sqrt(dx * dx + dy * dy) || 1;
+  }
+
+  /* ---------- 左右拖动切图：手指跟着走，松手停到中间 ---------- */
+  var touch = { x: 0, y: 0, active: false };
+  var drag = null;
+
+  function dragReset() {
+    if (drag && drag.el) { drag.el.style.transition = ""; }
+    if (drag && drag.cur) { drag.cur.style.transition = ""; }
+    drag = null;
+  }
+
+  function dragStart(t) {
+    var it = state.flat[state.idx];
+    drag = {
+      x: t.clientX, y: t.clientY, dx: 0, dy: 0, axis: "",
+      dir: 0, el: null, url: "", cur: els.stage.querySelector("img"), t0: Date.now(),
+      imgOk: !!(it && it.kind === "image")
+    };
+  }
+
+  function dragMove(t) {
+    if (!drag) return;
+    var dx = t.clientX - drag.x, dy = t.clientY - drag.y;
+    drag.dx = dx; drag.dy = dy;
+    if (!drag.axis) {
+      if (Math.abs(dx) > 6 && Math.abs(dx) > Math.abs(dy) * 1.1) drag.axis = "x";
+      else if (Math.abs(dy) > 6) { drag.axis = "y"; return; }
+      else return;
+    }
+    if (drag.axis !== "x" || !drag.imgOk) return;
+    var dir = dx < 0 ? 1 : -1;
+    if (drag.el && drag.dir !== dir) return;        /* 半路掉头：等松手再算 */
+    if (!drag.el) {
+      var entry = preEnsure(state.idx + dir);
+      if (!entry) { warm(state.idx + dir); return; } /* 下一项不是图片 / 还没取到：别拖 */
+      drag.dir = dir; drag.el = entry.img; drag.url = entry.url;
+      drag.el.style.transition = "none";
+      drag.el.style.transform = "translateX(" + (dir * 100) + "vw)";
+      els.stage.appendChild(drag.el);
+      void drag.el.offsetWidth;
+      if (drag.cur) drag.cur.style.transition = "none";
+    }
+    if (drag.cur) drag.cur.style.transform = "translateX(" + dx + "px)";
+    drag.el.style.transform = "translateX(calc(" + (drag.dir * 100) + "vw " + (dx < 0 ? "- " : "+ ") + Math.abs(dx) + "px))";
+  }
+
+  function dragEnd() {
+    var d = drag;
+    drag = null;
+    if (!d || d.axis !== "x") return;
+    if (!d.el) {
+      /* 邻项不是图片（或没取到）：沿用「甩一下」的行为 */
+      if (Math.abs(d.dx) >= 32 && Math.abs(d.dx) >= Math.abs(d.dy) * 1.1) {
+        state.swipeGuard = true;
+        setTimeout(function () { state.swipeGuard = false; }, 400);
+        if (d.dx < 0) next(); else prev();
+      }
+      return;
+    }
+    var threshold = Math.max(30, (els.stage.clientWidth || 320) * 0.10);   /* 宽松一点：约 1/10 屏宽或 30px */
+    d.el.style.transition = "";
+    if (d.cur) d.cur.style.transition = "";
+    var quick = Math.abs(d.dx) >= 24 && (Date.now() - (d.t0 || 0)) <= 320;   /* 快速甩一下也算 */
+    if (Math.abs(d.dx) >= threshold || quick) {
+      /* 松手时够远：把这个位移走完，新图停在中间 */
+      state.swipeGuard = true;
+      setTimeout(function () { state.swipeGuard = false; }, 500);
+      d.el.style.transform = "translateX(0)";
+      if (d.cur) d.cur.style.transform = "translateX(" + (-d.dir * 100) + "vw)";
+      var target = state.idx + d.dir;
+      state.adopt = { idx: target, el: d.el, url: d.url };
+      setTimeout(function () {
+        if (!state.adopt || state.adopt.el !== d.el) return;
+        state.slideDir = d.dir;
+        startIndex(target);                          /* playResolved 直接接管这张，不重画 */
+      }, 360);
+    } else {
+      /* 不够远：弹回原位 */
+      d.el.style.transform = "translateX(" + (d.dir * 100) + "vw)";
+      if (d.cur) d.cur.style.transform = "translateX(0)";
+      setTimeout(function () {
+        rmNode(d.el);
+      }, 340);
+    }
+  }
+
+  els.stage.addEventListener("touchstart", function (ev) {
+    if (!els.overlay.hidden) return;
+    var tl = (ev.touches && ev.touches.length) ? ev.touches : [];
+    if (tl.length >= 2) {                     /* 双指：捏合缩放，别切图 */
+      dragReset(); pan = null; touch.active = false;
+      var el = zoomTarget();
+      if (!el) return;
+      state.zoom.el = el;
+      pinch = { d0: tdist(tl[0], tl[1]), s0: state.zoom.s };
+      return;
+    }
+    var t = ev.changedTouches && ev.changedTouches[0];
+    if (!t) return;
+    if (state.zoom.s > 1 && state.zoom.el) {  /* 放大状态下：单指是平移，不是翻页 */
+      pan = { x: t.clientX, y: t.clientY, x0: state.zoom.x, y0: state.zoom.y };
+      touch.active = false; drag = null;
+      return;
+    }
+    touch.x = t.clientX; touch.y = t.clientY; touch.active = true; state.swipeGuard = false;
+    dragStart(t);
+  }, { passive: true });
+  els.stage.addEventListener("touchmove", function (ev) {
+    var tl = (ev.touches && ev.touches.length) ? ev.touches : [];
+    if (pinch && tl.length >= 2) {
+      var s = pinch.s0 * tdist(tl[0], tl[1]) / pinch.d0;
+      state.zoom.s = Math.min(ZOOM_MAX, Math.max(1, s));
+      zoomApply();
+      if (ev.cancelable && ev.preventDefault) ev.preventDefault();
+      return;
+    }
+    var t1 = ev.changedTouches && ev.changedTouches[0];
+    if (pan && t1) {
+      state.zoom.x = pan.x0 + (t1.clientX - pan.x);
+      state.zoom.y = pan.y0 + (t1.clientY - pan.y);
+      zoomClamp(); zoomApply();
+      if (ev.cancelable && ev.preventDefault) ev.preventDefault();
+      return;
+    }
+    if (!drag) return;
+    var t = ev.changedTouches && ev.changedTouches[0];
+    if (!t) return;
+    var dx = t.clientX - drag.x, dy = t.clientY - drag.y;
+    if (drag.axis === "x" || (!drag.axis && Math.abs(dx) > 6 && Math.abs(dx) > Math.abs(dy) * 1.1)) {
+      if (ev.cancelable && ev.preventDefault) ev.preventDefault();   /* 横滑时别滚页面 */
+    }
+    dragMove(t);
+  }, { passive: false });
+  els.stage.addEventListener("touchend", function (ev) {
+    if (pinch) {                              /* 捏合结束：缩到 1 就彻底还原 */
+      pinch = null;
+      if (state.zoom.s <= 1.05) zoomReset(false);
+      state.swipeGuard = true;
+      setTimeout(function () { state.swipeGuard = false; }, 400);
+      return;
+    }
+    var t = ev.changedTouches && ev.changedTouches[0];
+    if (pan) {
+      var p = pan; pan = null;
+      if (t && Math.abs(t.clientX - p.x) + Math.abs(t.clientY - p.y) <= 6) tapHandle(t);   /* 放大后没动，也允许双击 */
+      return;
+    }
+    if (!touch.active) { drag = null; return; }
+    touch.active = false;
+    if (!t) { drag = null; return; }
+    var moved = !!(drag && (Math.abs(drag.dx) > 8 || Math.abs(drag.dy) > 8));
+    dragEnd();
+    if (!moved) tapHandle(t);
+  }, { passive: true });
+
+  /* 双击放大 / 还原（只认原地不动的一下） */
+  function tapHandle(t) {
+    var now = Date.now();
+    if (now - lastTap.t <= 330 && Math.abs(t.clientX - lastTap.x) <= 30 && Math.abs(t.clientY - lastTap.y) <= 30) {
+      lastTap.t = 0;
+      state.swipeGuard = true;
+      setTimeout(function () { state.swipeGuard = false; }, 450);
+      toggleZoom(t.clientX, t.clientY);
+    } else {
+      lastTap = { t: now, x: t.clientX, y: t.clientY };
+    }
+  }
+  els.stage.addEventListener("touchcancel", function () { touch.active = false; dragReset(); }, { passive: true });
+
+  /* 舞台点击：先看是不是要把界面叫回来，否则切控制条显隐（视频区域除外） */
+  els.stage.addEventListener("click", function (ev) {
+    if (state.swipeGuard) { state.swipeGuard = false; return; }
+    if (state.uiHidden) { setUiHidden(false); return; }
+    var tag = (ev.target.tagName || "").toLowerCase();
+    if (tag === "video" || tag === "audio") return;
+    els.player.classList.toggle("dimmed");
+  });
+
+  document.addEventListener("keydown", function (ev) {
+    if (els.player.hidden) return;
+    var k = ev.key;
+    if (k === " " || k === "Spacebar") { ev.preventDefault(); togglePause(); }
+    else if (k === "ArrowRight") { ev.preventDefault(); next(); }
+    else if (k === "ArrowLeft") { ev.preventDefault(); prev(); }
+    else if (k === "Escape") { if (state.uiHidden) setUiHidden(false); else els.player.classList.toggle("dimmed"); }
+    else if (k === "f" || k === "F") { ev.preventDefault(); toggleFullscreen(); }
+    else if (k === "u" || k === "U") { ev.preventDefault(); setUiHidden(!state.uiHidden); }
+    else if (k === "]" || k === "+") { ev.preventDefault(); cycleRate(1); }
+    else if (k === "[" || k === "-") { ev.preventDefault(); cycleRate(-1); }
+    else if (k === "." || k === ">") { ev.preventDefault(); seekBy(10); }
+    else if (k === "," || k === "<") { ev.preventDefault(); seekBy(-10); }
+  });
+
+  /* 屏幕常亮 */
+  async function keepAwake() {
+    try {
+      if ("wakeLock" in navigator && !state.wakeLock) {
+        state.wakeLock = await navigator.wakeLock.request("screen");
+        state.wakeLock.addEventListener("release", function () { state.wakeLock = null; });
+      }
+    } catch (e) {}
+  }
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden && !els.player.hidden) keepAwake();
+  });
+  /* 倍速记在上次用的那一档 */
+  var savedRate = loadLS("rgRate");
+  if (typeof savedRate === "number" && RATES.indexOf(savedRate) >= 0) state.rate = savedRate;
+  els.rateBtn.textContent = state.rate + "×";
+
+  var origDraw = drawAndPlay;
+  drawAndPlay = function () { keepAwake(); origDraw(); };
+  els.startBtn.onclick = function () { drawAndPlay(); enterFullscreen(true); };
+  els.batchBtn.onclick = function () { if (state.flat.length) { toast("正在换一批…"); drawAndPlay(); } };
+
+  /* 页面隐藏时暂停视频，回来继续 */
+  document.addEventListener("visibilitychange", function () {
+    var v = els.stage.querySelector("video");
+    if (!v) return;
+    if (document.hidden) { try { v.pause(); } catch (e) {} }
+    else if (state.playing) { v.play().catch(function () {}); }
+  });
+})();
+</script>
+<script>
+/* PWA：只在 http(s) 下注册，直接用 file:// 打开时跳过 */
+(function () {
+  if (!("serviceWorker" in navigator)) return;
+  if (location.protocol !== "http:" && location.protocol !== "https:") return;
+  window.addEventListener("load", function () {
+    navigator.serviceWorker.register("sw.js").catch(function () {});
+  });
+})();
+</script>
+</body>
+</html>
