@@ -1,0 +1,68 @@
+name: 打包安卓APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "bdplay-android.zip"
+      - ".github/workflows/android.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: 配置 Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: 解压安卓工程
+        run: |
+          rm -rf android
+          mkdir -p android
+          unzip -o bdplay-android.zip -d android
+
+      - name: 生成签名证书（仅首次）
+        run: |
+          mkdir -p signing
+          if [ ! -f signing/bdplay.keystore ]; then
+            keytool -genkeypair -v -keystore signing/bdplay.keystore \
+              -storepass bdplay123 -keypass bdplay123 -alias bdplay \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=bdplay,O=bdplay,C=CN"
+            git add signing/bdplay.keystore
+            git -c user.name="github-actions" -c user.email="actions@github.com" \
+              commit -m "Add signing keystore" || true
+            git push origin "HEAD:${GITHUB_REF_NAME}" || true
+          fi
+
+      - name: 编译 Release APK
+        run: |
+          cd android
+          gradle assembleRelease --no-daemon
+
+      - name: 整理产物
+        run: |
+          mkdir -p out
+          find android/app/build/outputs/apk/release -name "*.apk" -exec cp {} out/bdplay.apk \;
+
+      - name: 发布最新 APK 到 Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: 最新版 APK
+          files: out/bdplay.apk
+          body: "自动打包的最新版「按组随机播放」App"
+          make_latest: true
